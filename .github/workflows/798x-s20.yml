@@ -241,7 +241,7 @@ jobs:
             - 定时：跟随仓库惯例，北京时间周一 03:10
             - 主题：luci-theme-argon（跟随本仓库默认）
             - iStore 软件市场 + 全量简体中文包 + 强制中文界面（vendor.sh）
-            - 运行记录：${{{{ github.server_url }}}}/${{{{ github.repository }}}}/actions/runs/${{{{ github.run_id }}}}
+            - 运行记录：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           files: out/*
           fail_on_unmatched_files: false
 
