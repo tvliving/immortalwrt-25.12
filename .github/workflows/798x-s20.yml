@@ -23,6 +23,8 @@ concurrency:
 
 env:
   TZ: Asia/Shanghai
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 8G
   SLUG: s20
   TAG_PREFIX: immortalwrt25.12-798x-s20
   DEVICES: supergateway_s20l supergateway_s20m supergateway_s20p
@@ -70,6 +72,15 @@ jobs:
           sudo timedatectl set-timezone "Asia/Shanghai"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git config --global user.name "github-actions[bot]"
+
+      - name: 恢复 ccache 缓存（加速重复编译）
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-immortalwrt25.12-798x-s20-${{ github.run_id }}
+          restore-keys: |
+            ccache-immortalwrt25.12-798x-s20-
+            ccache-filogic-
 
       - name: 安装 feeds（含 iStore 源，vendor.sh feed）
         run: |
@@ -170,8 +181,14 @@ jobs:
         run: |
           cd openwrt
           set -o pipefail
+          export CCACHE_DIR CCACHE_MAXSIZE CCACHE_COMPRESS=1 CCACHE_NOHASHDIR=1
+          mkdir -p "$CCACHE_DIR"
+          ccache -z 2>/dev/null || true
           rm -f build.log
-          if make -j"$(( $(nproc) + 1 ))" 2>&1 | tee build.log; then
+          NPROC=$(nproc)
+          JOBS=$(( NPROC * 2 + 2 ))
+          echo ">>> CPU $NPROC 核，编译并行度 $JOBS"
+          if make -j"$JOBS" 2>&1 | tee build.log; then
             echo "编译成功"
           else
             failed=$(grep -oE 'ERROR: (package|target)/[^ ]+ failed to build' build.log | awk '{print $2}' | sort -u || true)
