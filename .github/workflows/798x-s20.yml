@@ -1,0 +1,263 @@
+# S20 系列（S20L / S20M / S20P，MT7986A）固件构建 —— 由 798x-s20 移植同步
+# 机型来源：s9xxx/immortalwrt-mt798x-6.6 的 supergateway_s20l/m/p，移植到 25.12 内核。
+# 主题 / iStore / 中文：跟随本仓库现有设置（见下方 theme 步骤注释）。
+# 定时：跟随本仓库惯例，见 schedule.cron（UTC，北京时间 = UTC+8）。
+# Release：编译成功发布，tag = immortalwrt25.12-798x-s20-<年-W周>。
+name: 🛠️ ImmortalWrt 25.12 798x S20 Series Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      make_release:
+        description: 编译完成后发布 Release
+        type: boolean
+        default: true
+  schedule:
+    - cron: '10 19 * * 0'
+permissions:
+  contents: write
+
+concurrency:
+  group: immortalwrt25.12-798x-s20-s20
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Shanghai
+  SLUG: s20
+  TAG_PREFIX: immortalwrt25.12-798x-s20
+  DEVICES: supergateway_s20l supergateway_s20m supergateway_s20p
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+
+    steps:
+      - name: Checkout 构建配方（devices-pack / scripts）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          path: recipes
+
+      - name: 源码就位（本仓库 = ImmortalWrt 25.12 源码树）
+        run: |
+          mv recipes openwrt
+          echo "源码 = 本仓库 master，路径 openwrt/"
+      - name: 获取日期
+        run: echo "DATE=$(date +%Y%m%d)" >> "$GITHUB_ENV"
+
+      - name: 释放磁盘空间
+        uses: coder-xiaomo/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: 安装编译依赖
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo -E apt-get -qq update
+          sudo -E apt-get -qq install build-essential clang flex bison g++ gawk \
+            gcc-multilib g++-multilib gettext git libncurses5-dev libssl-dev \
+            python3-setuptools rsync swig unzip zlib1g-dev file wget dwarves \
+            llvm python3-pyelftools libpython3-dev aria2 jq ccache rename \
+            libelf-dev device-tree-compiler libgmp3-dev libmpc-dev
+          sudo timedatectl set-timezone "Asia/Shanghai"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
+
+      - name: 安装 feeds（含 iStore 源，vendor.sh feed）
+        run: |
+          cd openwrt
+          bash "$GITHUB_WORKSPACE/openwrt/.github/scripts/vendor.sh" feed || true
+          for i in 1 2 3; do
+            if ./scripts/feeds update -a && ./scripts/feeds install -a; then
+              echo ">>> feeds 完成"; break
+            fi
+            echo ">>> 第 $i 次 feeds 失败，重试"; rm -rf feeds; sleep 20
+            [ "$i" = "3" ] && exit 1
+          done
+          bash "$GITHUB_WORKSPACE/openwrt/.github/scripts/vendor.sh" store
+          bash "$GITHUB_WORKSPACE/openwrt/.github/scripts/vendor.sh" theme
+          bash "$GITHUB_WORKSPACE/openwrt/.github/scripts/vendor.sh" collections
+
+
+      - name: 注入 S20 设备包（DTS + filogic.mk）
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          python3 openwrt/scripts/apply-pack.py openwrt "${SLUG}"
+          cd openwrt
+          echo "---- S20 DTS 落位 ----"
+          ls -l target/linux/mediatek/dts/ | grep -E 'supergateway-s20' || true
+          echo "---- S20 Device 定义 ----"
+          grep -nE 'define Device/supergateway_s20' target/linux/mediatek/image/filogic.mk
+          for d in mt7986a-supergateway-s20-common.dtsi \
+                   mt7986a-supergateway-s20l.dts \
+                   mt7986a-supergateway-s20m.dts \
+                   mt7986a-supergateway-s20p.dts; do
+            [ -f "target/linux/mediatek/dts/$d" ] || { echo "::error::DTS 缺失: $d"; exit 1; }
+          done
+          for d in $DEVICES; do
+            grep -q "define Device/$d" target/linux/mediatek/image/filogic.mk \
+              || { echo "::error::Device 定义缺失: $d"; exit 1; }
+          done
+
+      - name: 生成基础 .config
+        run: |
+          cd openwrt
+          {
+            echo 'CONFIG_TARGET_mediatek=y'
+            echo 'CONFIG_TARGET_mediatek_filogic=y'
+            echo 'CONFIG_TARGET_MULTI_PROFILE=y'
+            echo 'CONFIG_TARGET_PER_DEVICE_ROOTFS=y'
+            echo 'CONFIG_DEVEL=y'
+            echo 'CONFIG_CCACHE=y'
+            echo 'CONFIG_PACKAGE_luci-app-store=y'
+            echo 'CONFIG_PACKAGE_luci-i18n-store-zh-cn=y'
+            echo 'CONFIG_LUCI_LANG_zh_Hans=y'
+            echo 'CONFIG_PACKAGE_libmbedtls=y'
+            echo 'CONFIG_PACKAGE_libustream-mbedtls=y'
+            echo '# CONFIG_SIGNED_PACKAGES is not set'
+            echo '# CONFIG_SIGNATURE_CHECK is not set'
+            cat devices-pack/"${SLUG}"/config.fragment
+          } > .config
+          echo "---- 基础配置 ----"; cat .config
+
+      - name: 主题 / iStore / 中文包（跟随本仓库 vendor.sh：argon + iStore + 强制中文）
+        run: |
+          cd openwrt
+          bash "$GITHUB_WORKSPACE/openwrt/.github/scripts/vendor.sh" config .config
+
+
+      - name: 校验机型与主题并 defconfig
+        run: |
+          cd openwrt
+          rm -f tmp/.packageinfo tmp/.config-package.in
+          # vendor.sh config 已注入 argon/store/zh-cn；全量简体中文语言包
+          awk '/^[[:space:]]*config PACKAGE_luci-i18n-.+-zh-cn$/{print "CONFIG_"$2"=y"}' tmp/.config-package.in >> .config
+          bash "$GITHUB_WORKSPACE/openwrt/.github/scripts/vendor.sh" uci-defaults
+          make defconfig
+          n=$(grep -cE '^CONFIG_PACKAGE_luci-i18n-.+-zh-cn=y$' .config || true)
+          echo "简体中文语言包: ${n:-0} 个"
+          echo "===== 启用的 S20 机型 ====="
+          grep -E '^CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_supergateway_s20.*=y$' .config || true
+          for d in $DEVICES; do
+            grep -q "^CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_${d}=y$" .config \
+              || { echo "::error::机型未生效: $d"; exit 1; }
+          done
+          grep -q '^CONFIG_TARGET_mediatek_filogic=y' .config || { echo "::error::target 未生效"; exit 1; }
+          grep -q '^CONFIG_LUCI_LANG_zh_Hans=y$' .config || { echo "::error::中文开关未生效"; exit 1; }
+          theme=$(cat "$GITHUB_WORKSPACE/openwrt/.theme" 2>/dev/null || echo argon)
+          grep -q "^CONFIG_PACKAGE_luci-theme-${theme}=y$" .config || { echo "::error::主题未生效: $theme"; exit 1; }
+          echo "✔ 主题 ${theme} + iStore + 中文"
+
+      - name: 关闭 BTF（规避 tools/dwarves 构建失败）
+        run: |
+          cd openwrt
+          if grep -q '^CONFIG_KERNEL_DEBUG_INFO_BTF=y$' .config; then
+            sed -i 's/^CONFIG_KERNEL_DEBUG_INFO_BTF=y/# CONFIG_KERNEL_DEBUG_INFO_BTF is not set/' .config
+            echo "已关闭 CONFIG_KERNEL_DEBUG_INFO_BTF"
+          fi
+          make defconfig
+
+      - name: 编译固件
+        run: |
+          cd openwrt
+          set -o pipefail
+          rm -f build.log
+          if make -j"$(( $(nproc) + 1 ))" 2>&1 | tee build.log; then
+            echo "编译成功"
+          else
+            failed=$(grep -oE 'ERROR: (package|target)/[^ ]+ failed to build' build.log | awk '{print $2}' | sort -u || true)
+            echo "::warning::并行编译失败，失败单元: ${failed:-未识别}"
+            for u in $failed; do
+              case "$u" in
+                package/*) echo "::group::单包详查 $u"; make "$u/compile" V=s -j1 2>&1 | tail -120 || true; echo "::endgroup::" ;;
+              esac
+            done
+            echo "::group::target/linux 串行重跑"
+            make target/linux/install V=s 2>&1 | tail -150 || true
+            echo "::endgroup::"
+            echo "::error::编译失败，失败单元: ${failed:-未识别}"
+            exit 1
+          fi
+
+      - name: 上传编译日志（失败时）
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-798x-s20
+          path: |
+            openwrt/build.log
+            openwrt/logs/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: 收集产物
+        id: collect
+        run: |
+          mkdir -p out
+          cp -f openwrt/bin/targets/mediatek/filogic/*sysupgrade* \
+                openwrt/bin/targets/mediatek/filogic/*.bin \
+                openwrt/bin/targets/mediatek/filogic/profiles.json \
+                openwrt/bin/targets/mediatek/filogic/sha256sums \
+                out/ 2>/dev/null || true
+          ls -lh out
+          miss=""
+          for d in $DEVICES; do
+            ls out/*"$d"*-sysupgrade.* >/dev/null 2>&1 || miss="$miss $d"
+          done
+          [ -z "$miss" ] || { echo "::error::以下机型缺 sysupgrade 产物：$miss"; ls out; exit 1; }
+          (cd out && sha256sum ./* > sha256sums.txt)
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: immortalwrt25.12-798x-s20-798x-s20
+          path: out/
+          retention-days: 14
+
+      - name: 计算发布标签
+        if: success()
+        id: rel
+        run: echo "tag=${TAG_PREFIX}-$(TZ=Asia/Shanghai date +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - name: 发布 Release
+        id: pub
+        continue-on-error: true
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.make_release != false }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.rel.outputs.tag }}
+          name: ImmortalWrt 25.12 S20 Series · ${{ steps.rel.outputs.tag }}
+          body: |
+            自动构建：ImmortalWrt 25.12 / S20 系列（S20L / S20M / S20P，MT7986A）
+            - 机型来源：s9 6.6 的 supergateway_s20l/m/p 移植到 25.12
+            - 定时：跟随仓库惯例，北京时间周一 03:10
+            - 主题：luci-theme-argon（跟随本仓库默认）
+            - iStore 软件市场 + 全量简体中文包 + 强制中文界面（vendor.sh）
+            - 运行记录：${{{{ github.server_url }}}}/${{{{ github.repository }}}}/actions/runs/${{{{ github.run_id }}}}
+          files: out/*
+          fail_on_unmatched_files: false
+
+      - name: 重试上传 Release 资产（限流兜底）
+        if: ${{ steps.pub.outcome == 'failure' && !cancelled() }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          tag="${{ steps.rel.outputs.tag }}"
+          for i in 1 2 3 4 5; do
+            gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --title "ImmortalWrt 25.12 S20 Series ($DATE)" --notes "见 Actions 运行记录 ${{ github.run_id }}" || true
+            if gh release upload "$tag" out/* --clobber; then echo ">>> 上传成功（第 $i 次）"; exit 0; fi
+            echo ">>> 第 $i 次失败，$((i*30)) 秒后重试"; sleep $((i*30))
+          done
+          echo "::error::Release 资产上传仍失败，产物已保留在 Actions artifact"
+          exit 1
