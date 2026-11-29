@@ -138,6 +138,7 @@ jobs:
         run: |
           cd openwrt
           rm -f tmp/.packageinfo tmp/.config-package.in
+          make defconfig
           # vendor.sh config 已注入 argon/store/zh-cn；全量简体中文语言包
           awk '/^[[:space:]]*config PACKAGE_luci-i18n-.+-zh-cn$/{print "CONFIG_"$2"=y"}' tmp/.config-package.in >> .config
           bash "$GITHUB_WORKSPACE/openwrt/.github/scripts/vendor.sh" uci-defaults
