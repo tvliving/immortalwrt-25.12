@@ -284,6 +284,25 @@ jobs:
             || { echo "::error::luci-app-store 最终仍未选中"; exit 1; }
           echo "✔ .config 中 luci-app-store=y 已确认"
 
+          # WiFi 固件包（kmod-mt798X-firmware / mt798X-wo-firmware）在 per-device
+          # rootfs 下被 defconfig 标成 =m，=m 的包不会进 rootfs/manifest，导致
+          # 「收集产物」按 manifest 校验时误报缺包，且镜像实际缺 WiFi 固件。
+          # 这里在最后一次 defconfig 之后把这些固件包强制写回 =y（不再 defconfig），
+          # 使其真正编进 rootfs/manifest，WiFi 与校验同时修复。
+          case "$RU_DEVICE" in
+            ruijie_rg-be72-pro-dsa-mod)
+              FWPKG="kmod-mt7992-firmware kmod-mt7992-23-firmware mt7988-wo-firmware" ;;
+            ruijie_rg-x30e|ruijie_rg-x30e-pro)
+              FWPKG="kmod-mt7981-firmware mt7981-wo-firmware" ;;
+            *)
+              FWPKG="kmod-mt7986-firmware mt7986-wo-firmware" ;;
+          esac
+          for k in $FWPKG; do
+            sed -i -E "s/^# CONFIG_PACKAGE_${k} is not set$/CONFIG_PACKAGE_${k}=y/; s/^CONFIG_PACKAGE_${k}=m$/CONFIG_PACKAGE_${k}=y/" .config
+            grep -qE "^CONFIG_PACKAGE_${k}=y$" .config || echo "CONFIG_PACKAGE_${k}=y" >> .config
+            echo "  ✔ $k -> $(grep -E "^CONFIG_PACKAGE_${k}=" .config | head -1 | cut -d= -f2)"
+          done
+
           bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" uci-defaults
 
           echo "===== 校验 ====="
