@@ -87,8 +87,10 @@ else:
     sec_do = sec_do.replace(ENTRY, '', 1)
 
     # 2b) 挂到 emmc 组（锚点：该组最后一项 smartrg,sdg-8734) + CI_KERNPART）
-    a = '\tsmartrg,sdg-8734)\n\t\tCI_KERNPART="kernel"\n\t\tCI_ROOTPART="rootfs"\n\t\temmc_do_upgrade "$1"\n'
-    assert sec_do.count(a) == 1, 'platform.sh emmc 组锚点异常: %d' % sec_do.count(a)
+    # 兼容两种上游：Kwrt 以 smartrg,sdg-8734) 结尾，25.12 多一项 smartrg,sdg-9000)
+    ma = re.search(r'\tsmartrg,[^\n]*\)\n\t\tCI_KERNPART="kernel"\n\t\tCI_ROOTPART="rootfs"\n\t\temmc_do_upgrade "\$1"\n', sec_do)
+    assert ma, 'platform.sh emmc 组锚点未找到（上游结构已变）'
+    a = ma.group(0)
     sec_do = sec_do.replace(a, ENTRY + a, 1)
 
     # 2c) 从 fit_check_image 组摘掉
