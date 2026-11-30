@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       device:
-        description: '只编译指定机型目录（留空 = 全部）'
+        description: '只编译指定机型（分类路径或末级目录名，留空 = 全部）'
         required: false
         default: ''
       make_release:
@@ -61,12 +61,16 @@ jobs:
           python3 - <<'PY'
           import json, os
           root = '.github/kwrt-devices'
-          items = sorted(d for d in os.listdir(root)
-                         if d != 'common' and os.path.isfile(os.path.join(root, d, '.config')))
+          items = []
+          for cur, dirs, files in os.walk(root):
+              dirs[:] = sorted(d for d in dirs if d != 'common')
+              if '.config' in files:
+                  items.append(os.path.relpath(cur, root).replace(os.sep, '/'))
+          items = sorted(items)
           sel = (os.environ.get('DEV_SEL') or '').strip()
           if sel:
-              items = [d for d in items if d == sel]
-          matrix = {'include': [{'device': d} for d in items]}
+              items = [d for d in items if d == sel or d.rsplit('/', 1)[-1] == sel]
+          matrix = {'include': [{'device': d, 'label': d.rsplit('/', 1)[-1]} for d in items]}
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
               f.write('matrix=' + json.dumps(matrix) + '\n')
               f.write('total=' + str(len(items)) + '\n')
@@ -87,10 +91,12 @@ jobs:
           PY
 
   build:
-    name: 🏗️ ${{ matrix.device }}
+    name: 🏗️ ${{ matrix.label }}
     needs: prepare
     if: needs.prepare.outputs.total != '0'
     runs-on: ubuntu-24.04
+    env:
+      LABEL: ${{ matrix.label }}
     timeout-minutes: 350
     strategy:
       fail-fast: false
@@ -152,9 +158,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-kwrt-${{ matrix.device }}-${{ github.run_id }}
+          key: ccache-kwrt-${{ matrix.label }}-${{ github.run_id }}
           restore-keys: |
-            ccache-kwrt-${{ matrix.device }}-
+            ccache-kwrt-${{ matrix.label }}-
             ccache-kwrt-
 
       - name: 应用 Kwrt 机型配方（DTS / image mk / 网络与无线文件 / 补丁）
@@ -293,7 +299,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log-${{ matrix.device }}
+          name: build-log-${{ matrix.label }}
           path: build.log
           retention-days: 14
           if-no-files-found: ignore
@@ -318,7 +324,7 @@ jobs:
       - name: 上传产物
         uses: actions/upload-artifact@v4
         with:
-          name: images-kwrt-${{ matrix.device }}
+          name: images-kwrt-${{ matrix.label }}
           path: out/
           retention-days: 14
           if-no-files-found: error
@@ -331,12 +337,12 @@ jobs:
           DEV: ${{ matrix.device }}
         run: |
           set -uo pipefail
-          TAG="immortalwrt-25.12-kwrt-${DEV}-$(TZ=Asia/Shanghai date +%G-W%V)"
-          TITLE="ImmortalWrt 25.12 · Kwrt ${DEV} ($(TZ=Asia/Shanghai date +%Y-%m-%d))"
+          TAG="immortalwrt-25.12-kwrt-${LABEL}-$(TZ=Asia/Shanghai date +%G-W%V)"
+          TITLE="ImmortalWrt 25.12 · Kwrt ${LABEL} ($(TZ=Asia/Shanghai date +%Y-%m-%d))"
           cat > notes.md <<EOF
-          ImmortalWrt 25.12 · Kwrt 自定义机型：$DEV
+          ImmortalWrt 25.12 · Kwrt 自定义机型：$LABEL ($DEV)
 
-          - 配方来源：tvliving/Kwrt devices/$DEV
+          - 配方来源：tvliving/Kwrt devices/$DEV（分类：$LABEL）
           - 主题：luci-theme-argon（默认）
           - 语言：全量简体中文 + 强制 luci.main.lang=zh_cn
           - iStore：仅闪存 >=128M 机型按白名单注入，MT7621 等小闪存机型不集成
