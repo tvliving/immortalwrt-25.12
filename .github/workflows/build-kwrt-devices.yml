@@ -161,6 +161,32 @@ jobs:
           DEV: ${{ matrix.device }}
         run: |
           set -e
+          function git_clone_path() {
+            branch="$1" rurl="$2" mv="$3"
+            [[ "$mv" != "mv" ]] && shift 2 || shift 3
+            rootdir="$PWD"
+            tmpdir="$(mktemp -d)" || exit 1
+            if [ ${#branch} -lt 10 ]; then
+              git clone -b "$branch" --depth 1 --filter=blob:none --sparse "$rurl" "$tmpdir" || return 1
+              cd "$tmpdir"
+            else
+              git clone --filter=blob:none --sparse "$rurl" "$tmpdir" || return 1
+              cd "$tmpdir"
+              git checkout "$branch" || return 1
+            fi
+            git sparse-checkout init --cone
+            git sparse-checkout set "$@" || return 1
+            if [[ "$mv" != "mv" ]]; then
+              cp -rn ./* "$rootdir"/
+            else
+              for p in "$@"; do
+                [ -e "$p" ] && mv -n "$p" "$rootdir/$p" || true
+              done
+            fi
+            cd "$rootdir"
+            rm -rf "$tmpdir"
+          }
+          export -f git_clone_path
           SRC="$GITHUB_WORKSPACE/.github/kwrt-devices/$DEV"
           [ -f "$SRC/.config" ] || { echo "::error::缺少 $SRC/.config"; exit 1; }
           if [ -d "$SRC/diy" ]; then
