@@ -13,7 +13,7 @@
 set -e
 
 python3 - <<'PYEOF'
-import io
+import io, re
 
 def load(p):
     return io.open(p, encoding='utf-8', newline='').read()
@@ -72,14 +72,10 @@ s = load(p)
 
 if 'philips,hy3000' not in s:
     # 3a) lan1 lan2 lan3 + wan（MT7531 三个 LAN 口）
-    a = '''\trouterich,ax3000|\\
-\trouterich,ax3000-ubootmod|\\
-\trouterich,be7200|\\
-\ttenbay,wr3000k|\\
-\tteralink,tl3020-256mb)
-\t\tucidef_set_interfaces_lan_wan "lan1 lan2 lan3" wan
-'''
-    assert s.count(a) == 1, '02_network lan/wan 组锚点数量异常: %d' % s.count(a)
+    # 兼容上游 25.12：teralink 后新增 tplink,tl-7dr7250-v1)，用正则整段匹配
+    ma = re.search(r'(\trouterich,ax3000\|\\\n.*?\t\tucidef_set_interfaces_lan_wan "lan1 lan2 lan3" wan\n)', s, re.S)
+    assert ma, '02_network lan/wan 组锚点未找到（上游结构已变）'
+    a = ma.group(0)
     s = s.replace(a, a.replace('\trouterich,ax3000|\\\n',
                                '\tphilips,hy3000|\\\n\trouterich,ax3000|\\\n', 1))
 
