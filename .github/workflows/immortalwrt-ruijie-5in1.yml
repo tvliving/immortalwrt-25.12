@@ -272,6 +272,18 @@ jobs:
           echo "CONFIG_PACKAGE_luci-i18n-base-zh-cn=y" >> .config
           make defconfig
 
+          # luci-app-store 因 `!(PACKAGE_TAR_XZ) || PACKAGE_xz-utils` 依赖在
+          # defconfig 时会被静默压成 n（vendor.sh 已关 TAR_XZ 变体并补 xz-utils）。
+          # 这里在最后一次 defconfig 之后兜底写回 =y，且**不再 make defconfig**
+          # （否则依赖会再次把它压成 n），确保最终 rootfs/manifest 含 iStore 市场。
+          if ! grep -q '^CONFIG_PACKAGE_luci-app-store=y$' .config; then
+            sed -i 's/^# CONFIG_PACKAGE_luci-app-store is not set$/CONFIG_PACKAGE_luci-app-store=y/' .config
+            grep -q '^CONFIG_PACKAGE_luci-app-store=y$' .config || echo 'CONFIG_PACKAGE_luci-app-store=y' >> .config
+          fi
+          grep -q '^CONFIG_PACKAGE_luci-app-store=y$' .config \
+            || { echo "::error::luci-app-store 最终仍未选中"; exit 1; }
+          echo "✔ .config 中 luci-app-store=y 已确认"
+
           bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" uci-defaults
 
           echo "===== 校验 ====="
