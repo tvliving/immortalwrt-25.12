@@ -39,6 +39,7 @@ env:
   CCACHE_MAXSIZE: 1500M
   CCACHE_COMPRESS: 'true'
   CCACHE_NOHASHDIR: 'true'
+  ISTORE_PER_DEVICE_ONLY: '1'
 
 jobs:
   # ============================================================
@@ -333,9 +334,9 @@ jobs:
           # CCACHE 的提示项带 "if DEVEL"，未开 DEVEL 时 defconfig 会丢弃 CONFIG_CCACHE
           CONFIG_DEVEL=y
           CONFIG_CCACHE=y
-          # 主题与 iStore/中文包由 vendor.sh 统一注入（默认 luci-theme-argon）
-          CONFIG_PACKAGE_luci-app-store=y
-          CONFIG_PACKAGE_luci-i18n-store-zh-cn=y
+          # 主题/中文由 vendor.sh 统一注入（默认 luci-theme-argon）。
+          # iStore 不在全局打开：低于 128M 的 MT7621 等机型不集成，
+          # 128M+ 机型由 inject-istore.py 按白名单注入 DEVICE_PACKAGES。
           CONFIG_LUCI_LANG_zh_Hans=y
           # ustream-ssl 默认变体是 mbedtls：若 .config 里 libmbedtls / libustream-mbedtls
           # 都没选中，world 仍会编译 ustream-ssl-mbedtls，cmake 找不到 mbedtls 库
