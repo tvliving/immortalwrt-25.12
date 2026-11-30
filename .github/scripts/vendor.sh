@@ -246,6 +246,17 @@ cmd_config() {
           warn "元数据里没有 PACKAGE_${p}（istore feed 可能没拉到）"
         fi
       done
+      # luci-app-store 的 Kconfig 依赖 `!(PACKAGE_TAR_XZ) || PACKAGE_xz-utils`；
+      # tar 侧 TAR_XZ 默认 y，若不同时打开 xz-utils，后续 make defconfig 会把
+      # store 静默压成 n，导致镜像 manifest 缺 luci-app-store（收集产物阶段报错）。
+      # 两条依赖分支都写：关掉 TAR_XZ 变体（!(PACKAGE_TAR_XZ) 即为真），并尝试
+      # 打开 xz-utils（即便该符号不在本次 kconfig 里，defconfig 也会忽略，无副作用）。
+      grep -qxF '# CONFIG_PACKAGE_TAR_XZ is not set' "$f" || echo '# CONFIG_PACKAGE_TAR_XZ is not set' >> "$f"
+      if grep -qE '^[[:space:]]*config PACKAGE_xz-utils$' tmp/.config-package.in; then
+        grep -qxF 'CONFIG_PACKAGE_xz-utils=y' "$f" || echo 'CONFIG_PACKAGE_xz-utils=y' >> "$f"
+        log "已打开 CONFIG_PACKAGE_xz-utils（满足 luci-app-store 依赖）"
+      fi
+      log "已关闭 PACKAGE_TAR_XZ 变体（满足 luci-app-store 依赖）"
     fi
     awk '/^[[:space:]]*config PACKAGE_luci-i18n-.+-zh-cn$/{print "CONFIG_"$2"=y"}' tmp/.config-package.in > /tmp/zh-i18n.txt || true
     while IFS= read -r line; do
