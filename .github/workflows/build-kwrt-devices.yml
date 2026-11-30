@@ -67,9 +67,10 @@ jobs:
           if sel:
               items = [d for d in items if d == sel]
           matrix = {'include': [{'device': d} for d in items]}
-          print('matrix=' + json.dumps(matrix))
-          print('total=' + str(len(items)))
-          print('summary=' + json.dumps({'rows': items}))
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+              f.write('matrix=' + json.dumps(matrix) + '\n')
+              f.write('total=' + str(len(items)) + '\n')
+              f.write('summary=' + json.dumps({'rows': items}) + '\n')
           print('::notice::共 %d 个 Kwrt 机型目录' % len(items))
           PY
 
