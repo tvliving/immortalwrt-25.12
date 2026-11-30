@@ -34,7 +34,38 @@
     "tplink_tl-xdr6088",
     "unielec_u7981-01-emmc",
     "unielec_u7981-01-nand",
-    "xiaomi_mi-router-ax3000t"
+    "xiaomi_mi-router-ax3000t",
+    "globitel_bt-r320",
+    "cmcc_rax3000m-nand",
+    "cmcc_rax3000m-emmc",
+    "cmcc_xr30-nand",
+    "cmcc_xr30-emmc",
+    "philips_hy3000",
+    "ikuai_q3000",
+    "ikuai_q6000",
+    "ikuai_q6000-emmc",
+    "imou_lc-hx3001",
+    "tenda_be12-pro",
+    "tplink_wma301",
+    "tplink_wma301-stock",
+    "tplink_wma301_2.1",
+    "tplink_wma301-ubootmod",
+    "cetron_ct3003-mod",
+    "clx_s20l",
+    "cmcc_a10-mod",
+    "cmcc_rax3000me-emmc",
+    "cmcc_rax3000me-nand",
+    "cudy_tr3000-mod",
+    "fzs_5gcpe-p3",
+    "hf_m7986r1-emmc",
+    "hf_m7986r1-nand",
+    "huasifei_ws3006",
+    "huasifei_ws3009",
+    "jdcloud_re-cs-05",
+    "tplink_tl-7dr7299-v1",
+    "cmcc_rax3000m_nand",
+    "cmcc_xr30_nand",
+    "cudy_tr3000-512mb-v1"
   ],
   "mediatek/mt7623": [
     "unielec_u7623-02-emmc-512m-legacy"
@@ -108,5 +139,9 @@
     "friendlyarm_nanopi-r5s",
     "radxa_rock-3a",
     "sinovoip_bpi-r2-pro"
+  ],
+  "armsr/armv8": [
+    "generic",
+    "box"
   ]
 }

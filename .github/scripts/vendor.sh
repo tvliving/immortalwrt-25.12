@@ -231,15 +231,19 @@ cmd_config() {
       warn "元数据里没有 LUCI_LANG_zh_Hans 符号，跳过语言开关"
     fi
     # iStore 市场 + 它的中文语言包（后者多数版本没有，存在才写，避免污染 kconfig）
-    for p in luci-app-store luci-i18n-store-zh-cn; do
-      if grep -qE "^[[:space:]]*config PACKAGE_${p}\$" tmp/.config-package.in; then
-        grep -qxF "CONFIG_PACKAGE_${p}=y" "$f" || echo "CONFIG_PACKAGE_${p}=y" >> "$f"
-      elif [ "$p" = "luci-i18n-store-zh-cn" ]; then
-        log "元数据里没有 PACKAGE_${p}（iStore 中文内置），跳过"
-      else
-        warn "元数据里没有 PACKAGE_${p}（istore feed 可能没拉到）"
-      fi
-    done
+    if [ "${ISTORE_PER_DEVICE_ONLY:-0}" = "1" ]; then
+      log "ISTORE_PER_DEVICE_ONLY=1：跳过全局 iStore，交由 inject-istore.py 按 128M 白名单机型注入"
+    else
+      for p in luci-app-store luci-i18n-store-zh-cn; do
+        if grep -qE "^[[:space:]]*config PACKAGE_${p}\$" tmp/.config-package.in; then
+          grep -qxF "CONFIG_PACKAGE_${p}=y" "$f" || echo "CONFIG_PACKAGE_${p}=y" >> "$f"
+        elif [ "$p" = "luci-i18n-store-zh-cn" ]; then
+          log "元数据里没有 PACKAGE_${p}（iStore 中文内置），跳过"
+        else
+          warn "元数据里没有 PACKAGE_${p}（istore feed 可能没拉到）"
+        fi
+      done
+    fi
     awk '/^[[:space:]]*config PACKAGE_luci-i18n-.+-zh-cn$/{print "CONFIG_"$2"=y"}' tmp/.config-package.in > /tmp/zh-i18n.txt || true
     while IFS= read -r line; do
       [ -n "$line" ] || continue

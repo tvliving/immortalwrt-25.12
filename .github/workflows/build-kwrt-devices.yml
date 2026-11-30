@@ -1,0 +1,332 @@
+# ImmortalWrt 25.12 —— Kwrt 自定义机型集中移植构建
+#
+# 设备配方来自 tvliving/Kwrt 的 devices/（排除 common），原样保存在
+# .github/kwrt-devices/；构建时把对应目录的 diy/、diy.sh、patches/ 应用到本仓库源码。
+# 主题/语言/市场统一走 .github/scripts/vendor.sh：默认 argon + 全量简体中文 + 强制 zh_cn。
+# iStore 只按闪存 >=128M 白名单（.github/scripts/128m-devices.json）按机型注入，
+# MT7621 等小闪存机型不会集成 iStore。
+# 定时：与 immortalwrt-25.12 通用 build-* workflow 一致（UTC 周日 19:10 = 北京周一 03:10）。
+name: Build ImmortalWrt 25.12 · Kwrt Extra Devices
+
+on:
+  schedule:
+    - cron: '10 19 * * 0'
+  workflow_dispatch:
+    inputs:
+      device:
+        description: '只编译指定机型目录（留空 = 全部）'
+        required: false
+        default: ''
+      make_release:
+        description: '编译完成后发布 Release'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: im25-kwrt-extra
+  cancel-in-progress: false
+
+env:
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 8G
+  CCACHE_COMPRESS: 'true'
+  CCACHE_NOHASHDIR: 'true'
+  ISTORE_PER_DEVICE_ONLY: '1'
+
+jobs:
+  prepare:
+    name: 🧭 生成机型矩阵
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.gen.outputs.matrix }}
+      total: ${{ steps.gen.outputs.total }}
+      summary: ${{ steps.gen.outputs.summary }}
+    steps:
+      - name: Checkout（仅设备配方）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            .github/kwrt-devices
+
+      - name: 扫描机型目录
+        id: gen
+        env:
+          DEV_SEL: ${{ inputs.device || '' }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          root = '.github/kwrt-devices'
+          items = sorted(d for d in os.listdir(root)
+                         if d != 'common' and os.path.isfile(os.path.join(root, d, '.config')))
+          sel = (os.environ.get('DEV_SEL') or '').strip()
+          if sel:
+              items = [d for d in items if d == sel]
+          matrix = {'include': [{'device': d} for d in items]}
+          print('matrix=' + json.dumps(matrix))
+          print('total=' + str(len(items)))
+          print('summary=' + json.dumps({'rows': items}))
+          print('::notice::共 %d 个 Kwrt 机型目录' % len(items))
+          PY
+
+      - name: 写入 Job Summary
+        env:
+          SUMMARY_JSON: ${{ steps.gen.outputs.summary }}
+        run: |
+          echo '## Kwrt 自定义机型构建矩阵' >> "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          for d in json.loads(os.environ['SUMMARY_JSON'])['rows']:
+              print('- `%s`' % d)
+          PY
+
+  build:
+    name: 🏗️ ${{ matrix.device }}
+    needs: prepare
+    if: needs.prepare.outputs.total != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - name: Checkout 源码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: 释放磁盘空间并加大 swap
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /opt/hostedtoolcache /usr/local/share/boost \
+                      /usr/local/lib/node_modules /usr/lib/jvm \
+                      /usr/share/swift /usr/share/miniconda /usr/share/rust \
+                      /usr/share/kotlinc /usr/share/gradle-* /opt/az \
+                      /opt/microsoft /usr/local/aws-cli /usr/local/.ghcup \
+                      /etc/mysql /etc/php /usr/local/go /opt/pipx 2>/dev/null || true
+          sudo systemctl stop docker docker.socket containerd 2>/dev/null || true
+          sudo rm -rf /var/lib/docker /var/lib/containerd 2>/dev/null || true
+          sudo rm -rf /snap /var/lib/snapd 2>/dev/null || true
+          sudo swapoff -a 2>/dev/null || true
+          sudo rm -f /swapfile /mnt/swapfile 2>/dev/null || true
+          if sudo fallocate -l 4G /swapfile 2>/dev/null; then
+            sudo chmod 600 /swapfile
+            sudo mkswap /swapfile >/dev/null 2>&1 && sudo swapon /swapfile && echo '>>> swap 4G 已启用'
+          fi
+          df -h / | tail -1
+
+      - name: 安装编译依赖
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo -E apt-get update -qq -o Acquire::Retries=3 || sudo -E apt-get update -qq
+          for i in 1 2 3; do
+            if timeout 1500 sudo -E apt-get install -y --no-install-recommends \
+              ack antlr3 asciidoc autoconf automake autopoint binutils bison \
+              build-essential bzip2 ccache clang cmake cpio curl \
+              device-tree-compiler flex gawk gcc-multilib g++-multilib \
+              genisoimage gettext git gperf haveged help2man intltool \
+              libc6-dev-i386 libelf-dev libfuse-dev libglib2.0-dev \
+              libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev \
+              libncurses5-dev libncursesw5-dev libpython3-dev libreadline-dev \
+              libssl-dev libtool libxslt1-dev lld llvm lrzsz msmtp ninja-build \
+              p7zip p7zip-full patch pkgconf python3 python3-pyelftools \
+              python3-setuptools qemu-utils rsync scons squashfs-tools \
+              subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto \
+              xxd zlib1g-dev; then
+              echo '>>> 依赖安装完成'
+              break
+            fi
+            echo ">>> 第 $i 次安装失败，30 秒后重试"
+            sleep 30
+          done
+
+      - name: 恢复 ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-kwrt-${{ matrix.device }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-kwrt-${{ matrix.device }}-
+            ccache-kwrt-
+
+      - name: 应用 Kwrt 机型配方（DTS / image mk / 网络与无线文件 / 补丁）
+        env:
+          DEV: ${{ matrix.device }}
+        run: |
+          set -e
+          SRC="$GITHUB_WORKSPACE/.github/kwrt-devices/$DEV"
+          [ -f "$SRC/.config" ] || { echo "::error::缺少 $SRC/.config"; exit 1; }
+          if [ -d "$SRC/diy" ]; then
+            cp -rf "$SRC/diy/." "$GITHUB_WORKSPACE/"
+            echo ">>> 已覆盖 diy/: $(find "$SRC/diy" -type f | wc -l) 个文件"
+          fi
+          if [ -f "$SRC/diy.sh" ]; then
+            bash "$SRC/diy.sh"
+            echo '>>> 已执行 diy.sh'
+          fi
+          if [ -d "$SRC/patches" ]; then
+            while IFS= read -r -d '' p; do
+              echo ">>> git apply $p"
+              git apply "$p" || git apply --reject "$p" || true
+            done < <(find "$SRC/patches" -maxdepth 1 -type f -name '*.patch' \
+                      ! -name '*.bin.patch' ! -name '*.revert.patch' -print0 | sort -z)
+          fi
+
+      - name: 更新并安装 feeds（含 iStore 市场）
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" feed
+          for i in 1 2 3; do
+            if ./scripts/feeds update -a && ./scripts/feeds install -a; then
+              echo '>>> feeds 完成'
+              break
+            fi
+            echo ">>> 第 $i 次 feeds 失败，20 秒后重试"
+            rm -rf feeds
+            sleep 20
+            [ "$i" = '3' ] && exit 1
+          done
+          bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" store
+          bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" theme
+          bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" collections
+
+      - name: 生成 .config（argon + 中文 + 按机型 iStore）
+        env:
+          DEV: ${{ matrix.device }}
+        run: |
+          set -e
+          SRC="$GITHUB_WORKSPACE/.github/kwrt-devices/$DEV"
+          line=$(grep -E '^CONFIG_TARGET_[A-Za-z0-9_]+=y$' "$SRC/.config" \
+                 | grep -vE '^CONFIG_TARGET_(ALL_PROFILES|MULTI_PROFILE|PER_DEVICE_ROOTFS)' \
+                 | tail -1)
+          [ -n "$line" ] || { echo "::error::$DEV 没有 CONFIG_TARGET_*=y"; exit 1; }
+          full=${line#CONFIG_TARGET_}; full=${full%=y}
+          T=${full%%_*}
+          S=${full#*_}
+          [ "$S" = "$full" ] && S=''
+          echo "TARGET=$T SUBTARGET=$S"
+          : > .config
+          echo "CONFIG_TARGET_${T}=y" >> .config
+          [ -n "$S" ] && echo "CONFIG_TARGET_${T}_${S}=y" >> .config
+          cat >> .config <<'CFG'
+          CONFIG_TARGET_MULTI_PROFILE=y
+          CONFIG_TARGET_PER_DEVICE_ROOTFS=y
+          CONFIG_DEVEL=y
+          CONFIG_CCACHE=y
+          CONFIG_PACKAGE_luci-theme-argon=y
+          CONFIG_LUCI_LANG_zh_Hans=y
+          # CONFIG_SIGNED_PACKAGES is not set
+          # CONFIG_SIGNATURE_CHECK is not set
+          CFG
+          sed -i 's/^          //' .config
+          cat "$SRC/.config" >> .config
+          # iStore 不在全局打开：低于 128M 的机型由 inject-istore.py 自然排除
+          sed -i -E '/^CONFIG_PACKAGE_(luci-app-store|luci-i18n-store-zh-cn)=y$/d' .config
+          bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" config .config
+          make defconfig
+          # 重新打开本配方声明的机型（defconfig 会把未默认机型压回 n）
+          grep -E '^CONFIG_TARGET_DEVICE_.*=y$' "$SRC/.config" >> .config || true
+          awk '!seen[$0]++' .config > .config.tmp && mv .config.tmp .config
+          make defconfig
+          python3 "$GITHUB_WORKSPACE/.github/scripts/inject-istore.py" "$T" "$S"
+          bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" uci-defaults
+          echo "===== 校验 ====="
+          grep -q "^CONFIG_TARGET_${T}=y" .config || { echo "::error::target 未选中"; exit 1; }
+          grep -q '^CONFIG_PACKAGE_luci-theme-argon=y$' .config || { echo '::error::argon 主题未启用'; exit 1; }
+          n_dev=$(grep -c '^CONFIG_TARGET_DEVICE_.*=y' .config || true)
+          echo "启用机型: ${n_dev:-0} 个"
+          [ "${n_dev:-0}" -gt 0 ] || { echo '::error::没有任何机型被启用'; exit 1; }
+
+      - name: 下载源码包
+        run: |
+          for i in 1 2 3; do
+            if make -j8 download < /dev/null; then echo '>>> 下载完成'; break; fi
+            echo ">>> 第 $i 次下载有失败项，重试"
+            sleep 15
+          done
+          make -j1 download < /dev/null 2>&1 | tail -20 || true
+
+      - name: 编译固件
+        run: |
+          export CCACHE_DIR CCACHE_MAXSIZE CCACHE_COMPRESS CCACHE_NOHASHDIR
+          for i in 1 2; do
+            if make -j"$(( $(nproc) + 1 ))" 2>&1 | tee build.log; then exit 0; fi
+            echo ">>> 第 $i 次编译失败，查看错误"
+            grep -nE 'Error [0-9]+|error:|No rule to make target|failed to build' build.log | tail -40 || true
+            [ "$i" = '1' ] || exit 1
+          done
+
+      - name: 上传编译日志（失败时）
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ matrix.device }}
+          path: build.log
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: 收集产物
+        env:
+          DEV: ${{ matrix.device }}
+        run: |
+          set -e
+          line=$(grep -E '^CONFIG_TARGET_[A-Za-z0-9_]+=y$' ".github/kwrt-devices/$DEV/.config" \
+                 | grep -vE '^CONFIG_TARGET_(ALL_PROFILES|MULTI_PROFILE|PER_DEVICE_ROOTFS)' | tail -1)
+          full=${line#CONFIG_TARGET_}; full=${full%=y}
+          T=${full%%_*}; S=${full#*_}; [ "$S" = "$full" ] && S=''
+          mkdir -p out
+          find "bin/targets/$T/$S" -maxdepth 1 -type f \
+            \( -name '*.bin' -o -name '*.itb' -o -name '*.img.gz' -o -name '*.ubi' \
+               -o -name '*.tar' -o -name 'sha256sums*' -o -name 'profiles.json' \
+               -o -name '*.manifest' -o -name 'config.buildinfo' -o -name 'feeds.buildinfo' -o -name 'version.buildinfo' \) \
+            -exec cp -f {} out/ \; 2>/dev/null || true
+          ls -lh out | head -40
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: images-kwrt-${{ matrix.device }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: 发布 Release（同一 tag 只发布一次）
+        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.make_release != false) }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          DEV: ${{ matrix.device }}
+        run: |
+          set -uo pipefail
+          TAG="immortalwrt-25.12-kwrt-${DEV}-$(TZ=Asia/Shanghai date +%G-W%V)"
+          TITLE="ImmortalWrt 25.12 · Kwrt ${DEV} ($(TZ=Asia/Shanghai date +%Y-%m-%d))"
+          cat > notes.md <<EOF
+          ImmortalWrt 25.12 · Kwrt 自定义机型：$DEV
+
+          - 配方来源：tvliving/Kwrt devices/$DEV
+          - 主题：luci-theme-argon（默认）
+          - 语言：全量简体中文 + 强制 luci.main.lang=zh_cn
+          - iStore：仅闪存 >=128M 机型按白名单注入，MT7621 等小闪存机型不集成
+          - 定时：跟随本仓库通用 build-* workflow（北京时间周一 03:10）
+          - 运行记录：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EOF
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$TITLE" --notes-file notes.md || true
+          else
+            gh release edit "$TAG" --title "$TITLE" --notes-file notes.md || true
+          fi
+          for i in 1 2 3 4 5; do
+            if gh release upload "$TAG" out/* --clobber; then
+              echo ">>> 已发布/更新: $TAG"
+              exit 0
+            fi
+            sleep $((i*30))
+          done
+          echo '::error::Release 上传失败，产物已保留在 Actions artifact'
+          exit 1
