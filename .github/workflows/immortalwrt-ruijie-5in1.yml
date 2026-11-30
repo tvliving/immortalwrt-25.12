@@ -462,9 +462,6 @@ jobs:
           set -uo pipefail
           DATE=$(TZ=Asia/Shanghai date +%Y%m%d)
           TAG="${TAG_PREFIX}-${DATE}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            TAG="${TAG}-r${GITHUB_RUN_NUMBER}"
-          fi
           cat > notes.md <<'EOF'
           ImmortalWrt 25.12 · Ruijie 5 机型自动编译
 
@@ -488,11 +485,13 @@ jobs:
           2. EW-6000GX PRO / X60 New 的 2.5G WAN 走 gmac1/eth1，LAN 走 MT7531 switch。
           3. 首次刷机请先备份原厂分区；无线默认开放，刷入后请立即设置密码。
           EOF
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "ImmortalWrt 25.12 · Ruijie 5-in-1 ${DATE}" --notes-file notes.md || true
+          else
+            gh release edit "$TAG" --title "ImmortalWrt 25.12 · Ruijie 5-in-1 ${DATE}" --notes-file notes.md || true
+          fi
           for i in 1 2 3 4 5; do
             echo ">>> 第 $i 次上传"
-            if ! gh release view "$TAG" >/dev/null 2>&1; then
-              gh release create "$TAG" --title "ImmortalWrt 25.12 · Ruijie 5-in-1 ${DATE}" --notes-file notes.md || true
-            fi
             if gh release upload "$TAG" rel/* --clobber; then
               echo ">>> 上传成功（第 $i 次）"
               exit 0

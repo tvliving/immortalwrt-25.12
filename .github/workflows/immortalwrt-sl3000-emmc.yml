@@ -383,9 +383,6 @@ jobs:
           set -uo pipefail
           DATE=$(TZ=Asia/Shanghai date +%Y%m%d)
           TAG="${TAG_PREFIX}-${DATE}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            TAG="${TAG}-r${GITHUB_RUN_NUMBER}"
-          fi
           cat > notes.md <<'EOF'
           ImmortalWrt 25.12 · SL-3000 eMMC 自动编译
 
@@ -404,11 +401,13 @@ jobs:
           1. eMMC 机型：系统内刷 `*-squashfs-sysupgrade.bin`；首次从原厂刷入请先备份 eMMC 分区并确认 U-Boot 可用。
           2. 本页不含引导工件；无线首启开启，刷入后请立即设置密码。
           EOF
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "ImmortalWrt 25.12 · SL-3000 eMMC ${DATE}" --notes-file notes.md || true
+          else
+            gh release edit "$TAG" --title "ImmortalWrt 25.12 · SL-3000 eMMC ${DATE}" --notes-file notes.md || true
+          fi
           for i in 1 2 3 4 5; do
             echo ">>> 第 $i 次上传"
-            if ! gh release view "$TAG" >/dev/null 2>&1; then
-              gh release create "$TAG" --title "ImmortalWrt 25.12 · SL-3000 eMMC ${DATE}" --notes-file notes.md || true
-            fi
             if gh release upload "$TAG" out/* --clobber; then
               echo ">>> 上传成功（第 $i 次）"
               exit 0

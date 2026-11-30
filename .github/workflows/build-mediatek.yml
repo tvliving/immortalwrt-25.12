@@ -507,11 +507,6 @@ jobs:
         run: |
           L='${{ matrix.label }}'
           TAG="immortalwrt-25.12-mediatek-${L}-$(TZ=Asia/Shanghai date +%G-W%V)"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            OLD="$TAG"
-            TAG="${TAG}-r${GITHUB_RUN_NUMBER}"
-            echo "::warning::${OLD} 已存在（历史保留），本次使用 ${TAG}"
-          fi
 
           cat > notes.md <<EOF
           ImmortalWrt 25.12（联发科 MT798x/MT762x）自动编译：$L
@@ -525,7 +520,14 @@ jobs:
           EOF
 
           ls -lh out/
-          gh release create "$TAG" out/* \
-            --title "ImmortalWrt 25.12 mediatek $L ($(TZ=Asia/Shanghai date +%Y-%m-%d))" \
-            --notes-file notes.md
-          echo ">>> 已发布: $TAG"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "ImmortalWrt 25.12 mediatek $L ($(TZ=Asia/Shanghai date +%Y-%m-%d))" \
+              --notes-file notes.md
+          else
+            gh release edit "$TAG" \
+              --title "ImmortalWrt 25.12 mediatek $L ($(TZ=Asia/Shanghai date +%Y-%m-%d))" \
+              --notes-file notes.md
+          fi
+          gh release upload "$TAG" out/* --clobber
+          echo ">>> 已发布/更新: $TAG"

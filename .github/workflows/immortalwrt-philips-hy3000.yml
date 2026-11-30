@@ -388,10 +388,6 @@ jobs:
           set -uo pipefail
           DATE=$(TZ=Asia/Shanghai date +%Y%m%d)
           TAG="${TAG_PREFIX}-${DATE}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "::warning::${TAG} 已存在（同日重跑），改用 r${GITHUB_RUN_NUMBER} 后缀"
-            TAG="${TAG}-r${GITHUB_RUN_NUMBER}"
-          fi
           cat > notes.md <<'EOF'
           ImmortalWrt 25.12 · Philips HY3000 (eMMC) 自动编译
 
@@ -411,11 +407,13 @@ jobs:
           2. 本页不含任何引导工件，preloader / fip 请沿用机器现有引导
           3. 无线已内置并首启增强（CN 国码 / 5G 160MHz / 802.11k v r）
           EOF
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "ImmortalWrt 25.12 · Philips HY3000 (eMMC) ${DATE}" --notes-file notes.md || true
+          else
+            gh release edit "$TAG" --title "ImmortalWrt 25.12 · Philips HY3000 (eMMC) ${DATE}" --notes-file notes.md || true
+          fi
           for i in 1 2 3 4 5; do
             echo ">>> 第 $i 次上传"
-            if ! gh release view "$TAG" >/dev/null 2>&1; then
-              gh release create "$TAG" --title "ImmortalWrt 25.12 · Philips HY3000 (eMMC) ${DATE}" --notes-file notes.md || true
-            fi
             if gh release upload "$TAG" out/* --clobber; then
               echo ">>> 上传成功（第 $i 次）"
               exit 0
