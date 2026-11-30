@@ -237,6 +237,15 @@ jobs:
             || { echo "::error::luci-app-store 最终仍未选中"; exit 1; }
           echo "✔ .config 中 luci-app-store=y 已确认"
 
+          # WiFi 固件包在 per-device rootfs 下被 defconfig 标成 =m，=m 不进
+          # rootfs/manifest，导致 manifest 校验误报缺包且镜像缺 WiFi 固件。
+          # 最后一次 defconfig 后强制写回 =y（不再 defconfig），两处一并修复。
+          for k in kmod-mt7981-firmware mt7981-wo-firmware; do
+            sed -i -E "s/^# CONFIG_PACKAGE_${k} is not set$/CONFIG_PACKAGE_${k}=y/; s/^CONFIG_PACKAGE_${k}=m$/CONFIG_PACKAGE_${k}=y/" .config
+            grep -qE "^CONFIG_PACKAGE_${k}=y$" .config || echo "CONFIG_PACKAGE_${k}=y" >> .config
+            echo "  ✔ $k -> $(grep -E "^CONFIG_PACKAGE_${k}=" .config | head -1 | cut -d= -f2)"
+          done
+
           bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" uci-defaults
 
           echo "===== 校验 ====="
