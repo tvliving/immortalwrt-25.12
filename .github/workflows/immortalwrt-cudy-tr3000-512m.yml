@@ -396,7 +396,7 @@ jobs:
           - 引导: **沿用机器现有引导，不刷 preloader / fip / gpt**
           - 界面: argon 主题 + iStore 软件市场 + 强制简体中文（默认语言 zh_cn）
           - 无线: mt7915e 驱动 + mt7981-wo-firmware；首启 99-wifi-boost 自动增强（国码 CN / 5G 160MHz / 2.4G HE40 / 802.11k v r）
-          - 默认 IP: 192.168.1.1 / 用户名 root / 无密码
+          - 默认 IP: 192.168.8.1 / 用户名 root / 无密码
           - 定时: 每周一 08:10（北京时间）自动编译
           - 工作流: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 

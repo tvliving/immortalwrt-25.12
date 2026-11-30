@@ -14,6 +14,8 @@
 # 无线：uci-defaults 99-wifi-boost 统一做「国码 CN + 5G 开 160MHz + 802.11k/v/r +
 #   HE beamforming」，2.4G 只到 HE40（radio 按 band 自动判断，不会给 2.4G 强塞 HE160）。
 #
+# 后台默认地址：LAN 统一为 192.168.8.1/24（config_generate 源码替换 + uci-defaults 首启兜底）。
+#
 # 用法（在 feed / 配置生成的不同阶段分别调用）：
 #   vendor.sh feed              # 在 feeds.conf.default 里追加 istore 源（feeds update 之前）
 #   vendor.sh store             # feeds update 之后：安装 iStore 市场与中文语言包
@@ -21,7 +23,8 @@
 #   vendor.sh collections       # 把 feeds/luci 集合对 bootstrap 的依赖改成本次主题
 #   vendor.sh config <file>     # 在生成的 .config 里切换主题 + 中文 + iStore
 #   vendor.sh wifi              # 写 files/etc/uci-defaults/99-wifi-boost（无线增强）
-#   vendor.sh uci-defaults      # 写默认主题 / 中文 / 无线三个 uci-defaults 脚本
+#   vendor.sh lan-ip            # 只修正 config_generate 的 LAN 默认地址
+#   vendor.sh uci-defaults      # 写默认主题 / 中文 / LAN IP / 无线 uci-defaults 脚本
 #
 set -uo pipefail
 
@@ -254,6 +257,22 @@ cmd_config() {
   log "已按主题 $theme 处理 $f"
 }
 
+cmd_lan_ip() {
+  local f=package/base-files/files/bin/config_generate
+  if [ ! -f "$f" ]; then
+    warn "找不到 $f，仅靠 uci-defaults 设置默认 LAN IP"
+    return 0
+  fi
+  if grep -q 'lan) ipad=${ipaddr:-"192\.168\.1\.1"} ;;' "$f"; then
+    sed -i 's|lan) ipad=${ipaddr:-"192\.168\.1\.1"} ;;|lan) ipad=${ipaddr:-"192.168.8.1"} ;;|' "$f"
+    log "已把 config_generate 默认 LAN IP 改为 192.168.8.1"
+  elif grep -q 'lan) ipad=${ipaddr:-"192\.168\.8\.1"} ;;' "$f"; then
+    log "config_generate 默认 LAN IP 已是 192.168.8.1"
+  else
+    warn "未识别 config_generate 默认 IP 写法，跳过源码替换（uci-defaults 仍会强制 192.168.8.1）"
+  fi
+}
+
 cmd_wifi() {
   mkdir -p files/etc/uci-defaults
   cat > files/etc/uci-defaults/99-wifi-boost <<'SH'
@@ -304,7 +323,21 @@ SH
 
 cmd_uci_defaults() {
   local theme; theme=$(current_theme)
+  cmd_lan_ip
   mkdir -p files/etc/uci-defaults
+  cat > files/etc/uci-defaults/99-network-lan-ipaddr <<'SH'
+#!/bin/sh
+# 默认后台管理地址统一为 192.168.8.1/24（首启 / 恢复出厂时生效）
+uci -q get network.lan >/dev/null 2>&1 || exit 0
+uci -q delete network.lan.ipaddr
+uci -q delete network.lan.netmask
+uci -q add_list network.lan.ipaddr='192.168.8.1/24'
+uci -q commit network
+exit 0
+SH
+  chmod +x files/etc/uci-defaults/99-network-lan-ipaddr
+  log "已写入 99-network-lan-ipaddr（network.lan.ipaddr=192.168.8.1/24）"
+
   if [ "$theme" = "vantage" ]; then
     cat > files/etc/uci-defaults/99-luci-theme-vantage <<'SH'
 #!/bin/sh
@@ -347,6 +380,7 @@ case "${1:-}" in
   collections)  cmd_collections ;;
   config)       shift; cmd_config "${1:-.config}" ;;
   wifi)         cmd_wifi ;;
+  lan-ip)       cmd_lan_ip ;;
   uci-defaults) cmd_uci_defaults ;;
-  *) echo "用法: $0 {feed|store|theme|collections|config <file>|wifi|uci-defaults}"; exit 2 ;;
+  *) echo "用法: $0 {feed|store|theme|collections|config <file>|wifi|lan-ip|uci-defaults}"; exit 2 ;;
 esac

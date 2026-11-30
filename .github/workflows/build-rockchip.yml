@@ -516,7 +516,7 @@ jobs:
           - 机型数: 约 ${{ matrix.count }} 台（defconfig 默认全选）
           - 提交: ${{ github.sha }}
           - 日志: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          - 默认 IP: 192.168.1.1（ImmortalWrt 默认）/ 用户名 root / 无密码
+          - 默认 IP: 192.168.8.1（ImmortalWrt 默认）/ 用户名 root / 无密码
           EOF
 
           ls -lh out/

@@ -387,7 +387,7 @@ jobs:
           - 界面: argon 主题 + iStore 软件市场 + 强制简体中文（默认语言 zh_cn）
           - 无线: mt7915e + mt7981-wo-firmware；首启双频 AP（`BT-R320-2.4G` / `BT-R320-5G`）自动开启
           - 无线增强: 国码 CN / 5G HE160 / 2.4G HE40 / 802.11k v r / beamformee
-          - 默认 IP: 192.168.1.1 / 用户名 root / 无密码
+          - 默认 IP: 192.168.8.1 / 用户名 root / 无密码
           - 定时: 每周一 08:10（北京时间）自动编译
           - 工作流: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 

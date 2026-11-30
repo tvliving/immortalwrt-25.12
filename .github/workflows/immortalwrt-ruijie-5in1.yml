@@ -475,7 +475,7 @@ jobs:
           - 产物：每台仅 `*-squashfs-sysupgrade.bin`，不含 preloader/fip/gpt
           - 界面：argon 主题 + iStore 市场 + 全量简体中文 + 强制 zh_cn
           - 无线：对应 WiFi 驱动/固件；首启双频 AP，99-wifi-boost 做 CN/HE160/HE40/802.11k v r
-          - 默认 IP: 192.168.1.1 / root / 无密码
+          - 默认 IP: 192.168.8.1 / root / 无密码
           - 定时：每周一 08:30（北京时间）
           - 工作流: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 

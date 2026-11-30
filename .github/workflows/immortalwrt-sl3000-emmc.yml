@@ -392,7 +392,7 @@ jobs:
           - 界面: argon 主题 + iStore 市场 + 全量简体中文（默认 zh_cn）
           - 无线: mt7915e + MT7981 firmware；首启 `SL3000-2.4G` / `SL3000-5G` 双频 AP
           - 无线增强: CN 国码 / 5G HE160 / 2.4G HE40 / 802.11k v r / beamformee
-          - 默认 IP: 192.168.1.1 / root / 无密码
+          - 默认 IP: 192.168.8.1 / root / 无密码
           - 定时: 每周一 08:40（北京时间）
           - 工作流: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
