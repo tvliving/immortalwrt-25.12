@@ -376,13 +376,13 @@ jobs:
           # 以下机型由对应 run 日志 "is too big" 确认，按 subtarget 精确排除。
           BAD=""
           if [ "$S" = "rt305x" ]; then
-            BAD="CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_7links_px-4885-4m CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_airlive_air3gii CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_allnet_all0256n-4m CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asiarf_awapn2403 CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asiarf_awm002-evb-4m CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asus_rt-g32-b1 CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asus_rt-n10-plus CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asus_wl-330n CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asus_wl-330n3g CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_buffalo_whr-g300n"
+            BAD="CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_7links_px-4885-4m CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_airlive_air3gii CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_allnet_all0256n-4m CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asiarf_awapn2403 CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asiarf_awm002-evb-4m CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asus_rt-g32-b1 CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asus_rt-n10-plus CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asus_wl-330n CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asus_wl-330n3g CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_buffalo_whr-g300n CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_dlink_dcs-930 CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_dlink_dcs-930l-b1 CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_dlink_dir-300-b1 CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_dlink_dir-600-b1 CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_dlink_dir-610-a1 CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_dlink_dir-615-d CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_dlink_dir-615-h1 CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_edimax_3g-6200n CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_edimax_3g-6200nl CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_engenius_esr-9753 CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_hame_mpr-a1 CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_hilink_hlk-rm04"
           elif [ "$S" = "mt76x8" ]; then
-            BAD="CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_7links_wlr-1230 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_7links_wlr-1240 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_comfast_cf-wr758ac-v2 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_cudy_re1200-outdoor-v1 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_elecom_wrc-1167fs"
+            BAD="CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_7links_wlr-1230 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_7links_wlr-1240 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_comfast_cf-wr758ac-v2 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_cudy_re1200-outdoor-v1 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_elecom_wrc-1167fs CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_netgear_r6020 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_netgear_r6080 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_tplink_archer-c20-v5 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_tplink_archer-c50-v4 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_tplink_archer-c50-v6 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_tplink_tl-wr840n-v5 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_tplink_tl-wr841n-v14 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_tplink_tl-wr902ac-v4 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_yuncore_1200f CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_yuncore_cpe200"
           elif [ "$S" = "mt7621" ]; then
             BAD="CONFIG_TARGET_DEVICE_ramips_mt7621_DEVICE_elecom_wrc-2533ghbk-i CONFIG_TARGET_DEVICE_ramips_mt7621_DEVICE_elecom_wrc-2533ghbk2-t"
           elif [ "$S" = "mt7620" ]; then
-            BAD="CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_aigale_ai-br100 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_ampedwireless_b1200ex CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_asus_rp-n53 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_buffalo_whr-300hp2 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_buffalo_whr-600d CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_buffalo_wmr-300 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_comfast_cf-wr800n CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_devolo_rac CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_edimax_br-6478ac-v2 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_edimax_ew-7476rpc CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_edimax_ew-7478ac CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_edimax_ew-7478apc CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_humax_e2 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_iodata_wn-ac1167gr CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_iptime_a104ns CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_lb-link_bl-w1200 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_linksys_e1700"
+            BAD="CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_aigale_ai-br100 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_ampedwireless_b1200ex CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_asus_rp-n53 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_buffalo_whr-300hp2 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_buffalo_whr-600d CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_buffalo_wmr-300 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_comfast_cf-wr800n CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_devolo_rac CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_edimax_br-6478ac-v2 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_edimax_ew-7476rpc CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_edimax_ew-7478ac CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_edimax_ew-7478apc CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_humax_e2 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_iodata_wn-ac1167gr CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_iptime_a104ns CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_lb-link_bl-w1200 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_linksys_e1700 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_dlink_dch-m225 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_dlink_dir-806a-b1 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_netgear_ex2700"
           fi
           for bad in $BAD; do
             if grep -q "^${bad}=y$" .config; then
@@ -551,5 +551,14 @@ jobs:
               --title "ImmortalWrt 25.12 ramips $L ($(TZ=Asia/Shanghai date +%Y-%m-%d))" \
               --notes-file notes.md
           fi
+          # 多 job 并发上传会撞 GitHub 次级限速（HTTP 403 secondary rate limit，
+          # run 47776688453 mt76x8 曾因此挂掉），加重试退避
+          for i in 1 2 3 4 5; do
+            if gh release upload "$TAG" out/* --clobber; then
+              echo ">>> 已发布/更新: $TAG"
+              break
+            fi
+            echo ">>> 第 $i 次上传撞限速/失败，60s 后重试"
+            sleep 60
+          done
           gh release upload "$TAG" out/* --clobber
-          echo ">>> 已发布/更新: $TAG"
