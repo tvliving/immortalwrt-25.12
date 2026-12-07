@@ -376,6 +376,30 @@ jobs:
           # 这些机型即使不装 iStore， argon + 全量中文语言包也塞不进原始 flash。
           for bad in \
             CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_buffalo_whr-g301n \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_engenius_enh202-v1 \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_nec_wf1200hp \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_nec_wf1200hp2 \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_nec_wg600hp \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_nec_wr8750n \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_netgear_wnr1000-v2 \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_netgear_wnr2000-v3 \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_netgear_wnr612-v2 \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_on_n150r \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_pqi_air-pen \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_sitecom_wlr-7100 \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_tplink_re355-v1 \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_tplink_re450-v1 \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_tplink_re450-v2 \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_tplink_tl-wa850re-v2 \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_tplink_tl-wpa8630p-v2-int \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_tplink_tl-wr902ac-v1 \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_ubnt_airrouter \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_ubnt_bullet-m-ar7240 \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_ubnt_bullet-m-ar7241 \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_ubnt_nanobridge-m \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_ubnt_nanostation-loco-m \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_ubnt_nanostation-m \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_ubnt_picostation-m \
             CONFIG_TARGET_DEVICE_ath79_nand_DEVICE_meraki_mr18 \
             CONFIG_TARGET_DEVICE_ath79_generic_DEVICE_atheros_db120 ; do
             if grep -q "^${bad}=y$" .config; then
