@@ -259,6 +259,18 @@ jobs:
           CFG
           sed -i 's/^          //' .config
           cat "$SRC/.config" >> .config
+          # Kwrt 原配方依赖 devices/common/.config 的 CONFIG_TARGET_ALL_PROFILES=y 展开全部
+          # profile；本 workflow 不引入 common，需按配方语义补齐：
+          #  - 配方显式写了新/旧式 DEVICE_*=y：按声明构建，不做全量展开；
+          #  - 配方只有 target/subtarget 或只有 =n 排除项：ALL_PROFILES 展开，
+          #    否则 defconfig 会把所有机型压成 n（"没有任何机型被启用"）。
+          if ! grep -Eq "^CONFIG_TARGET_DEVICE_.*=y$|^CONFIG_TARGET_${T}_${S}_DEVICE_.*=y$" "$SRC/.config"; then
+            echo 'CONFIG_TARGET_ALL_PROFILES=y' >> .config
+          fi
+          # 旧版 Kwrt 配方用 CONFIG_TARGET_<T>_<S>_DEVICE_<name>=y，25.12 已改名为
+          # CONFIG_TARGET_DEVICE_<T>_<S>_DEVICE_<name>=y，两种写法都要生效。
+          grep -E "^CONFIG_TARGET_${T}_${S}_DEVICE_[^=]+=y$" "$SRC/.config" \
+            | sed -E "s/^CONFIG_TARGET_${T}_${S}_DEVICE_/CONFIG_TARGET_DEVICE_${T}_${S}_DEVICE_/" >> .config || true
           # iStore 不在全局打开：低于 128M 的机型由 inject-istore.py 自然排除
           sed -i -E '/^CONFIG_PACKAGE_(luci-app-store|luci-i18n-store-zh-cn)=y$/d' .config
           bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" config .config

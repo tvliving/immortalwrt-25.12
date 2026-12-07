@@ -41,7 +41,8 @@ def image_path(target, subtarget):
     best, best_n = None, 0
     if os.path.isdir(base):
         for fn in sorted(os.listdir(base)):
-            if not fn.endswith('.mk'):
+            # armsr 等 target 的机型定义在 image/Makefile，没有 subtarget .mk
+            if not (fn.endswith('.mk') or fn == 'Makefile'):
                 continue
             fp = os.path.join(base, fn)
             txt = open(fp, encoding='utf-8', errors='replace').read()
