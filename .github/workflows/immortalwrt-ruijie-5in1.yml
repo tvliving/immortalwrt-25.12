@@ -354,8 +354,9 @@ jobs:
           if [ "$RU_DEVICE" = "ruijie_rg-be72-pro-dsa-mod" ]; then
             grep -q '^CONFIG_PACKAGE_kmod-dsa-rtl837x=y$' .config || { echo "::error::RTL8372N DSA 驱动未选中"; exit 1; }
             # kmod-mt7992*-firmware 只由 DEVICE_PACKAGES 带入，不强制 =y（会 opkg 依赖失败），
-            # 也不进 manifest 硬校验；只硬校验 mt7988-wo-firmware。
-            WIFI_PKGS="kmod-mt7915e mt7988-wo-firmware"
+            # 也不进 manifest 硬校验；BE72 Pro 是 MT7988D + MT7992（mt799x 驱动），
+            # 镜像里根本没有 kmod-mt7915e（run 47777899788 曾因此误报），只硬校验 mt7988-wo-firmware。
+            WIFI_PKGS="mt7988-wo-firmware"
           else
             grep -q '^CONFIG_PACKAGE_kmod-mt7915e=y$' .config || { echo "::error::mt7915e 未选中"; exit 1; }
             case "$RU_DEVICE" in
