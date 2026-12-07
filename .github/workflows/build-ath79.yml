@@ -368,6 +368,21 @@ jobs:
           # CONFIG_TARGET_<t>_<s>_DEVICE_... 是 "Target Profile" choice 的成员，
           # 一并置 y 会让 choice 冲突，defconfig 反而把 MULTI_PROFILE 丢掉（机型数归零）。
           sed -i -E 's/^# (CONFIG_TARGET_DEVICE_[A-Za-z0-9_-]+) is not set$/\1=y/' .config
+
+          # 排除镜像超出 flash 容量、必挂 target/linux install 的机型：
+          #  - tiny/buffalo_whr-g301n：4MiB flash，buffalo-enc 报 image too big
+          #  - nand/meraki_mr18：mkmerakifw 报 initramfs-kernel.bin too big
+          #  - generic/atheros_db120：8MiB flash，squashfs 11337732 > 7995392
+          # 这些机型即使不装 iStore， argon + 全量中文语言包也塞不进原始 flash。
+          for bad in \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_buffalo_whr-g301n \
+            CONFIG_TARGET_DEVICE_ath79_nand_DEVICE_meraki_mr18 \
+            CONFIG_TARGET_DEVICE_ath79_generic_DEVICE_atheros_db120 ; do
+            if grep -q "^${bad}=y$" .config; then
+              sed -i "s/^${bad}=y$/# ${bad} is not set/" .config
+              echo "::warning::已排除超容机型 ${bad}"
+            fi
+          done
           make defconfig
           n_dev="$(grep -c '^CONFIG_TARGET_DEVICE_.*=y' .config || true)"
           n_dev="${n_dev:-0}"
