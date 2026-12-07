@@ -463,14 +463,23 @@ jobs:
           S='${{ matrix.sub }}'
           d="bin/targets/$T"
           [ -n "$S" ] && d="$d/$S"
+          echo "===== 收集前磁盘 ====="
+          df -h / | tail -1
+          # 编译已结束，中间目录不再需要。filogic 全机型中间产物可达数十 G，
+          # 不清理会在收集产物阶段把磁盘写满，导致 runner 崩溃（日志都无法归档）。
+          rm -rf build_dir staging_dir 2>/dev/null || true
+          echo "===== 清理后磁盘 ====="
+          df -h / | tail -1
           mkdir -p out
           if [ -d "$d" ]; then
+            # 同分区 mv 是原子重命名，不额外占用磁盘；cp 会再复制一份固件，
+            # 在 filogic 这种大产物 target 上容易撑爆磁盘致 runner 挂掉。
             find "$d" -maxdepth 1 -type f \
               \( -name '*.bin' -o -name '*.itb' -o -name '*.img' -o -name '*.img.gz' \
                  -o -name '*.vmdk' -o -name '*.qcow2' -o -name '*.ubi' -o -name '*.trx' \
                  -o -name '*.tar.gz' -o -name '*.squashfs' -o -name '*.efi' \
                  -o -name 'sha256sums' -o -name 'profiles.json' -o -name '*.buildinfo' \) \
-              -exec cp {} out/ \; 2>/dev/null || true
+              -exec mv {} out/ \; 2>/dev/null || true
           fi
           n=$(ls out 2>/dev/null | wc -l)
           echo "产物文件: $n 个"
