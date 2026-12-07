@@ -369,6 +369,27 @@ jobs:
           # CONFIG_TARGET_<t>_<s>_DEVICE_... 是 "Target Profile" choice 的成员，
           # 一并置 y 会让 choice 冲突，defconfig 反而把 MULTI_PROFILE 丢掉（机型数归零）。
           sed -i -E 's/^# (CONFIG_TARGET_DEVICE_[A-Za-z0-9_-]+) is not set$/\1=y/' .config
+          # 排除镜像超出 flash 容量、必挂 target/linux install 的机型：
+          # 本 workflow 用 MULTI_PROFILE 打开该 subtarget 全部机型，含大量 4/8MiB
+          # 小闪存机型；注入 argon + 全量中文 + wifi-boost + 强制 WiFi firmware
+          # kmod 后镜像膨胀，image 阶段 "is too big" 会让整个 job 失败（与 ath79 同类）。
+          # 以下机型由对应 run 日志 "is too big" 确认，按 subtarget 精确排除。
+          BAD=""
+          if [ "$S" = "rt305x" ]; then
+            BAD="CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_7links_px-4885-4m CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_airlive_air3gii CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_allnet_all0256n-4m CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asiarf_awapn2403 CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asiarf_awm002-evb-4m CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asus_rt-g32-b1 CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asus_rt-n10-plus CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asus_wl-330n CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_asus_wl-330n3g CONFIG_TARGET_DEVICE_ramips_rt305x_DEVICE_buffalo_whr-g300n"
+          elif [ "$S" = "mt76x8" ]; then
+            BAD="CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_7links_wlr-1230 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_7links_wlr-1240 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_comfast_cf-wr758ac-v2 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_cudy_re1200-outdoor-v1 CONFIG_TARGET_DEVICE_ramips_mt76x8_DEVICE_elecom_wrc-1167fs"
+          elif [ "$S" = "mt7621" ]; then
+            BAD="CONFIG_TARGET_DEVICE_ramips_mt7621_DEVICE_elecom_wrc-2533ghbk-i CONFIG_TARGET_DEVICE_ramips_mt7621_DEVICE_elecom_wrc-2533ghbk2-t"
+          elif [ "$S" = "mt7620" ]; then
+            BAD="CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_aigale_ai-br100 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_ampedwireless_b1200ex CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_asus_rp-n53 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_buffalo_whr-300hp2 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_buffalo_whr-600d CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_buffalo_wmr-300 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_comfast_cf-wr800n CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_devolo_rac CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_edimax_br-6478ac-v2 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_edimax_ew-7476rpc CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_edimax_ew-7478ac CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_edimax_ew-7478apc CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_humax_e2 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_iodata_wn-ac1167gr CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_iptime_a104ns CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_lb-link_bl-w1200 CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_linksys_e1700"
+          fi
+          for bad in $BAD; do
+            if grep -q "^${bad}=y$" .config; then
+              sed -i "s/^${bad}=y$/# ${bad} is not set/" .config
+              echo "::warning::已排除超容机型 ${bad}"
+            fi
+          done
           make defconfig
           n_dev="$(grep -c '^CONFIG_TARGET_DEVICE_.*=y' .config || true)"
           n_dev="${n_dev:-0}"
