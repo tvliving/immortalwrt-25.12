@@ -275,6 +275,15 @@ jobs:
           sed -i -E '/^CONFIG_PACKAGE_(luci-app-store|luci-i18n-store-zh-cn)=y$/d' .config
           bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" config .config
           make defconfig
+          # 25.12 没有 CONFIG_TARGET_ALL_PROFILES 的 Kconfig 语义（那是 Kwrt 原配方
+          # 私有 patch），defconfig 会静默忽略 → 机型全空（run 47727281080 28 个 job
+          # 全挂"没有任何机型被启用"）。这里手动展开本 subtarget 全部机型。
+          if grep -q '^CONFIG_TARGET_ALL_PROFILES=y$' .config; then
+            PFX="CONFIG_TARGET_DEVICE_${T}_${S}_DEVICE_"
+            [ -z "$S" ] && PFX="CONFIG_TARGET_DEVICE_${T}_DEVICE_"
+            sed -i -E "s/^# (${PFX}[A-Za-z0-9_-]+) is not set$/\1=y/" .config
+            echo ">>> ALL_PROFILES 手动展开 ${T}_${S} 全部机型"
+          fi
           # 重新打开本配方声明的机型（defconfig 会把未默认机型压回 n）
           grep -E '^CONFIG_TARGET_DEVICE_.*=y$' "$SRC/.config" >> .config || true
           awk '!seen[$0]++' .config > .config.tmp && mv .config.tmp .config
