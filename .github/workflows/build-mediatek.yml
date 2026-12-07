@@ -35,7 +35,7 @@ env:
   TZ: Asia/Shanghai
   GROUPS_JSON: '{"MEDIATEK":[{"target": "mediatek", "subs": ["filogic", "mt7622", "mt7623", "mt7629"]}]}'
   EXCLUDE_JSON: '[]'
-  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_DIR: /builder/.ccache
   CCACHE_MAXSIZE: 9G
   CCACHE_COMPRESS: 'true'
   CCACHE_NOHASHDIR: 'true'
@@ -227,6 +227,28 @@ jobs:
           echo "===== 释放后 ====="
           df -h / | tail -1
           free -h
+
+      # 参考 ophub/flippy-openwrt-actions：把剩余磁盘做成独立 loop 分区挂到 /builder，
+      # ccache 放这里与系统盘隔离，避免大缓存撑爆 / 影响编译/收集。
+      - name: 创建大容量构建分区（/builder）
+        run: |
+          root_avail=$(df --block-size=1G / | tail -1 | awk '{print $4}')
+          root_size=$(( root_avail - 4 ))
+          [ "$root_size" -gt 0 ] || { echo "::error::可用空间不足，无法创建构建分区（${root_avail}G）"; exit 1; }
+          echo ">>> 使用 / 剩余 ${root_size}G 创建 /builder"
+          sudo truncate -s "${root_size}G" /root.img
+          build_dev=$(sudo losetup --find --show /root.img)
+          echo ">>> loop 设备: $build_dev"
+          if sudo mkfs.xfs -f -i sparse=0 -b size=4096 "$build_dev" 2>/dev/null; then
+            echo ">>> XFS 文件系统已创建"
+          else
+            sudo mkfs.ext4 -F -q "$build_dev" && echo ">>> EXT4 文件系统已创建（XFS 回退）"
+          fi
+          sudo mkdir -p /builder
+          sudo mount "$build_dev" /builder
+          sudo chown -R runner:runner /builder
+          mkdir -p /builder/.ccache
+          df -hT /builder
 
       - name: 安装编译依赖
         env:
