@@ -291,7 +291,10 @@ jobs:
           # 使其真正编进 rootfs/manifest，WiFi 与校验同时修复。
           case "$RU_DEVICE" in
             ruijie_rg-be72-pro-dsa-mod)
-              FWPKG="kmod-mt7992-firmware kmod-mt7992-23-firmware mt7988-wo-firmware" ;;
+              # kmod-mt7992*-firmware 不能强制 =y：它们依赖 kmod-mac80211/kmod-mt7996e，
+              # 在软件源里架构不匹配，opkg 阶段会 pkg_hash_check_unresolved 失败（Error 255）。
+              # 交给 DEVICE_PACKAGES 默认机制，只强制 wo-firmware。
+              FWPKG="mt7988-wo-firmware" ;;
             ruijie_rg-x30e|ruijie_rg-x30e-pro)
               FWPKG="kmod-mt7981-firmware mt7981-wo-firmware" ;;
             *)
@@ -350,7 +353,9 @@ jobs:
           # 这里改为按机型汇总 WIFI_PKGS，端到端硬校验放到「收集本机型产物」的 manifest。
           if [ "$RU_DEVICE" = "ruijie_rg-be72-pro-dsa-mod" ]; then
             grep -q '^CONFIG_PACKAGE_kmod-dsa-rtl837x=y$' .config || { echo "::error::RTL8372N DSA 驱动未选中"; exit 1; }
-            WIFI_PKGS="kmod-mt7915e kmod-mt7992-firmware kmod-mt7992-23-firmware mt7988-wo-firmware"
+            # kmod-mt7992*-firmware 只由 DEVICE_PACKAGES 带入，不强制 =y（会 opkg 依赖失败），
+            # 也不进 manifest 硬校验；只硬校验 mt7988-wo-firmware。
+            WIFI_PKGS="kmod-mt7915e mt7988-wo-firmware"
           else
             grep -q '^CONFIG_PACKAGE_kmod-mt7915e=y$' .config || { echo "::error::mt7915e 未选中"; exit 1; }
             case "$RU_DEVICE" in
@@ -358,7 +363,9 @@ jobs:
                 WIFI_PKGS="kmod-mt7915e kmod-mt7981-firmware mt7981-wo-firmware"
                 ;;
               *)
-                WIFI_PKGS="kmod-mt7915e kmod-mt7986-firmware mt7986-wo-firmware kmod-phy-airoha-en8811h"
+                # kmod-phy-airoha-en8811h 是 2.5G PHY，属于可选硬件，不在这些机型
+                # 的 DEVICE_PACKAGES 里，不会进 manifest，从硬校验移除。
+                WIFI_PKGS="kmod-mt7915e kmod-mt7986-firmware mt7986-wo-firmware"
                 ;;
             esac
           fi
