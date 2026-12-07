@@ -368,6 +368,11 @@ jobs:
           # CONFIG_TARGET_<t>_<s>_DEVICE_... 是 "Target Profile" choice 的成员，
           # 一并置 y 会让 choice 冲突，defconfig 反而把 MULTI_PROFILE 丢掉（机型数归零）。
           sed -i -E 's/^# (CONFIG_TARGET_DEVICE_[A-Za-z0-9_-]+) is not set$/\1=y/' .config
+          # 排除本仓库无法编译的机型：rock-pi-s-rk3308 的 u-boot(v2026.10) binman
+          # 打包硬性依赖 rk3308_bl31_v2.27.elf（来自 rkbin），本仓库 ATF 不含该 blob，
+          # 全选机型时必挂 "binman: [Errno 2] ... rk3308_bl31_v2.27.elf"。
+          # 只关掉该机型的 Target Device 开关，其他机型照常。
+          sed -i -E 's/^CONFIG_TARGET_DEVICE_rockchip_armv8_DEVICE_radxa_rock-pi-s=y$/# CONFIG_TARGET_DEVICE_rockchip_armv8_DEVICE_radxa_rock-pi-s is not set/' .config
           make defconfig
           n_dev="$(grep -c '^CONFIG_TARGET_DEVICE_.*=y' .config || true)"
           n_dev="${n_dev:-0}"
