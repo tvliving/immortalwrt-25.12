@@ -395,6 +395,17 @@ jobs:
           # CONFIG_TARGET_<t>_<s>_DEVICE_... 是 "Target Profile" choice 的成员，
           # 一并置 y 会让 choice 冲突，defconfig 反而把 MULTI_PROFILE 丢掉（机型数归零）。
           sed -i -E 's/^# (CONFIG_TARGET_DEVICE_[A-Za-z0-9_-]+) is not set$/\1=y/' .config
+
+          # 排除镜像超出 flash 容量、必挂 target/linux install 的机型（run 47763349975）：
+          #  - wavlink_wl-wn573hx3 / yuncore_ax835：16MiB flash，squashfs 14942212 > 14680064
+          for bad in \
+            CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_wavlink_wl-wn573hx3 \
+            CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_yuncore_ax835 ; do
+            if grep -q "^${bad}=y$" .config; then
+              sed -i "s/^${bad}=y$/# ${bad} is not set/" .config
+              echo "::warning::已排除超容机型 ${bad}"
+            fi
+          done
           make defconfig
           n_dev="$(grep -c '^CONFIG_TARGET_DEVICE_.*=y' .config || true)"
           n_dev="${n_dev:-0}"
