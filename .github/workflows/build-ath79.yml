@@ -371,11 +371,13 @@ jobs:
 
           # 排除镜像超出 flash 容量、必挂 target/linux install 的机型：
           #  - tiny/buffalo_whr-g301n：4MiB flash，buffalo-enc 报 image too big
+          #  - tiny/dlink_dir-615-e4：4MiB flash，10MB 镜像（run 47816873156）
           #  - nand/meraki_mr18：mkmerakifw 报 initramfs-kernel.bin too big
           #  - generic/atheros_db120：8MiB flash，squashfs 11337732 > 7995392
           # 这些机型即使不装 iStore， argon + 全量中文语言包也塞不进原始 flash。
           for bad in \
             CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_buffalo_whr-g301n \
+            CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_dlink_dir-615-e4 \
             CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_engenius_enh202-v1 \
             CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_nec_wf1200hp \
             CONFIG_TARGET_DEVICE_ath79_tiny_DEVICE_nec_wf1200hp2 \
