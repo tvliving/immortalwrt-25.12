@@ -250,6 +250,20 @@ jobs:
           mkdir -p /builder/.ccache
           df -hT /builder
 
+      - name: 把构建大目录迁到 /builder（消除 workspace 磁盘满）
+        run: |
+          set -e
+          mkdir -p /builder/openwrt-build/{build_dir,staging_dir,bin,tmp,dl}
+          # 这些目录是 filogic 全机型编译时的主要磁盘占用来源；
+          # 之前只把 ccache 放 /builder，build_dir 仍在 workspace，
+          # run 47816853002 仍报 "No space left on device"。
+          for d in build_dir staging_dir bin tmp dl; do
+            rm -rf "$d"
+            ln -s "/builder/openwrt-build/$d" "$d"
+          done
+          ls -ld build_dir staging_dir bin tmp dl
+          df -hT /builder
+
       - name: 安装编译依赖
         env:
           DEBIAN_FRONTEND: noninteractive
