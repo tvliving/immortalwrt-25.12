@@ -59,12 +59,21 @@ jobs:
           DEV_SEL: ${{ inputs.device || '' }}
         run: |
           python3 - <<'PY'
-          import json, os
+          import json, os, re
           root = '.github/kwrt-devices'
           items = []
+          valid_targets = {d for d in os.listdir('target/linux')
+                           if os.path.isdir(os.path.join('target/linux', d))}
           for cur, dirs, files in os.walk(root):
               dirs[:] = sorted(d for d in dirs if d != 'common')
               if '.config' in files:
+                  p = os.path.join(cur, '.config')
+                  txt = open(p, encoding='utf-8', errors='ignore').read()
+                  m = re.search(r'^CONFIG_TARGET_([A-Za-z0-9_]+)=y$', txt, re.M)
+                  if m and m.group(1) not in valid_targets:
+                      print('::notice::跳过配方 %s：25.12 无 target/linux/%s'
+                            % (os.path.relpath(cur, root), m.group(1)))
+                      continue
                   items.append(os.path.relpath(cur, root).replace(os.sep, '/'))
           items = sorted(items)
           sel = (os.environ.get('DEV_SEL') or '').strip()
@@ -235,8 +244,10 @@ jobs:
         run: |
           set -e
           SRC="$GITHUB_WORKSPACE/.github/kwrt-devices/$DEV"
-          line=$(grep -E '^CONFIG_TARGET_[A-Za-z0-9_]+=y$' "$SRC/.config" \
-                 | grep -vE '^CONFIG_TARGET_(DEVICE|ROOTFS|ALL_PROFILES|MULTI_PROFILE|PER_DEVICE_ROOTFS|DEFAULT)' \
+          # 必须排除旧式 *_DEVICE_* 符号：否则 bcm27xx 会把
+          # SUBTARGET 误判成 bcm2712_DEVICE_rpi-5，target 被 defconfig 丢弃。
+          line=$(grep -E '^CONFIG_TARGET_[A-Za-z0-9_-]+=y$' "$SRC/.config" \
+                 | grep -vE '_DEVICE_|^CONFIG_TARGET_(DEVICE|ROOTFS|ALL_PROFILES|MULTI_PROFILE|PER_DEVICE_ROOTFS|DEFAULT)' \
                  | awk -F_ '{ print NF, $0 }' | sort -k1,1n | tail -1 | cut -d' ' -f2-)
           [ -n "$line" ] || { echo "::error::$DEV 没有 CONFIG_TARGET_*=y"; exit 1; }
           full=${line#CONFIG_TARGET_}; full=${full%=y}
@@ -264,9 +275,14 @@ jobs:
           #  - 配方显式写了新/旧式 DEVICE_*=y：按声明构建，不做全量展开；
           #  - 配方只有 target/subtarget 或只有 =n 排除项：ALL_PROFILES 展开，
           #    否则 defconfig 会把所有机型压成 n（"没有任何机型被启用"）。
+          ALL_PROFILES=0
           if ! grep -Eq "^CONFIG_TARGET_DEVICE_.*=y$|^CONFIG_TARGET_${T}_${S}_DEVICE_.*=y$" "$SRC/.config"; then
             echo 'CONFIG_TARGET_ALL_PROFILES=y' >> .config
+            ALL_PROFILES=1
           fi
+          # 旧式 CONFIG_TARGET_<t>_<s>_DEVICE_* 与 MULTI_PROFILE choice 冲突，
+          # 必须删掉再写转换后的新式符号，否则 defconfig 丢 MULTI_PROFILE → 机型数归零。
+          grep -vE "^CONFIG_TARGET_[^_]+_[^_]+_DEVICE_[^=]*=y$" .config > .config.tmp && mv .config.tmp .config
           # 旧版 Kwrt 配方用 CONFIG_TARGET_<T>_<S>_DEVICE_<name>=y，25.12 已改名为
           # CONFIG_TARGET_DEVICE_<T>_<S>_DEVICE_<name>=y，两种写法都要生效。
           grep -E "^CONFIG_TARGET_${T}_${S}_DEVICE_[^=]+=y$" "$SRC/.config" \
@@ -278,7 +294,7 @@ jobs:
           # 25.12 没有 CONFIG_TARGET_ALL_PROFILES 的 Kconfig 语义（那是 Kwrt 原配方
           # 私有 patch），defconfig 会静默忽略 → 机型全空（run 47727281080 28 个 job
           # 全挂"没有任何机型被启用"）。这里手动展开本 subtarget 全部机型。
-          if grep -q '^CONFIG_TARGET_ALL_PROFILES=y$' .config; then
+          if [ "$ALL_PROFILES" = 1 ]; then
             PFX="CONFIG_TARGET_DEVICE_${T}_${S}_DEVICE_"
             [ -z "$S" ] && PFX="CONFIG_TARGET_DEVICE_${T}_DEVICE_"
             sed -i -E "s/^# (${PFX}[A-Za-z0-9_-]+) is not set$/\1=y/" .config
@@ -291,7 +307,10 @@ jobs:
           python3 "$GITHUB_WORKSPACE/.github/scripts/inject-istore.py" "$T" "$S"
           bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" uci-defaults
           echo "===== 校验 ====="
-          grep -q "^CONFIG_TARGET_${T}=y" .config || { echo "::error::target 未选中"; exit 1; }
+          # 25.12 部分配方只保留 subtarget=y（如 rockchip/armv8），同样代表 target 已选中。
+          if ! grep -qE "^CONFIG_TARGET_${T}=y$|^CONFIG_TARGET_${T}_${S}=y$" .config; then
+            echo "::error::target 未选中（T=${T} S=${S}）"; exit 1
+          fi
           grep -q '^CONFIG_PACKAGE_luci-theme-argon=y$' .config || { echo '::error::argon 主题未启用'; exit 1; }
           n_dev=$(grep -c '^CONFIG_TARGET_DEVICE_.*=y' .config || true)
           echo "启用机型: ${n_dev:-0} 个"
