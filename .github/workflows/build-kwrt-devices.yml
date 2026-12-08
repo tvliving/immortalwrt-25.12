@@ -62,8 +62,9 @@ jobs:
           import json, os, re
           root = '.github/kwrt-devices'
           items = []
-          valid_targets = {d for d in os.listdir('target/linux')
-                           if os.path.isdir(os.path.join('target/linux', d))}
+          # prepare job 只稀疏检出 .github/kwrt-devices，看不到 target/linux；
+          # 这里内嵌 master 的 target/linux 目录清单，用于剔除 amlogic 等 25.12 已移除 target。
+          valid_targets = set('airoha apm821xx armsr at91 ath79 bcm27xx bcm47xx bcm4908 bcm53xx bmips d1 econet gemini generic imx ipq40xx ipq806x ixp4xx kirkwood lantiq layerscape loongarch64 malta mediatek microchipsw mpc85xx mvebu mxs octeon omap pistachio qoriq qualcommax qualcommbe ramips realtek rockchip sifiveu siflower starfive stm32 sunxi tegra uml x86 zynq')
           for cur, dirs, files in os.walk(root):
               dirs[:] = sorted(d for d in dirs if d != 'common')
               if '.config' in files:
