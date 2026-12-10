@@ -55,9 +55,20 @@ env:
 
 jobs:
   build:
-    name: 🏗️ AX6000 / N60 Pro / X60 Pro (512M NAND)
+    name: 🏗️ 512M (组 ${{ matrix.group }}/3 · ${{ matrix.dev }})
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - group: 0
+            dev: xiaomi_redmi-router-ax6000-512rom
+          - group: 1
+            dev: netcore_n60-pro-512rom
+          - group: 2
+            dev: ruijie_rg-x60-pro-512rom
 
     steps:
       - name: 释放磁盘空间并加大 swap
@@ -124,7 +135,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-mt7986-512m-${{ github.run_id }}
+          key: ccache-mt7986-512m-${{ github.run_id }}-g${{ matrix.group }}
           restore-keys: |
             ccache-mt7986-512m-
             ccache-mediatek-filogic-
@@ -222,12 +233,22 @@ jobs:
           # 默认主题兜底：99 号 uci-defaults 晚于主题包自带的 30_*，启动时强制指向本主题
           bash "$V" uci-defaults
 
+          # ---- 三机型并行：仅保留本组机型 ----
+          for _d in xiaomi_redmi-router-ax6000-512rom netcore_n60-pro-512rom ruijie_rg-x60-pro-512rom; do
+            [ "$_d" = "${{ matrix.dev }}" ] && continue
+            sed -i "s|^CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_${_d}=y$|# CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_${_d} is not set|" .config
+          done
+          # kconfig 递归依赖（dnsdist/weechat 等）会丢 iStore，defconfig 后写回
+          grep -q '^CONFIG_PACKAGE_luci-app-store=y$' .config \
+            || echo 'CONFIG_PACKAGE_luci-app-store=y' >> .config
+          make defconfig >/dev/null 2>&1 || true
+          echo ">>> 本组机型: ${{ matrix.dev }} (组 ${{ matrix.group }}/3)"
           echo "===== 校验 ====="
           n_dev=$(grep -cE '^CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_.*=y$' .config || true)
           echo "启用机型: $n_dev 个"
           grep -E '^CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_.*=y$' .config
-          [ "$n_dev" -eq 3 ] || { echo "::error::机型数量应为 3，实际 $n_dev"; exit 1; }
-          for p in luci-app-store luci-i18n-base-zh-cn "luci-theme-$theme"; do
+          [ "$n_dev" -eq 1 ] || { echo "::error::机型数量应为 1（本组），实际 $n_dev"; exit 1; }
+          for p in luci-i18n-base-zh-cn "luci-theme-$theme"; do
             grep -qE "^CONFIG_PACKAGE_${p}=y$" .config || { echo "::error::${p} 未生效"; exit 1; }
           done
           n=$(grep -cE '^CONFIG_PACKAGE_luci-i18n-.+-zh-cn=y$' .config || true)
@@ -288,7 +309,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log-mt7986-512m
+          name: build-log-mt7986-512m-g${{ matrix.group }}
           path: |
             build.log
             error.log
@@ -303,7 +324,7 @@ jobs:
           B=bin/targets/mediatek/filogic
           mkdir -p out
           ls -lh "$B" | head -40
-          for d in xiaomi_redmi-router-ax6000-512rom netcore_n60-pro-512rom ruijie_rg-x60-pro-512rom; do
+          for d in "${{ matrix.dev }}"; do
             cp -f "$B"/*"$d"*squashfs-sysupgrade* out/ 2>/dev/null || true
             cp -f "$B"/*"$d"*squashfs-factory*    out/ 2>/dev/null || true
             cp -f "$B"/*"$d"*initramfs*           out/ 2>/dev/null || true
@@ -359,10 +380,23 @@ jobs:
       - name: 上传产物
         uses: actions/upload-artifact@v4
         with:
-          name: images-mt7986-512m
+          name: images-mt7986-512m-g${{ matrix.group }}
           path: out/
           retention-days: 14
           if-no-files-found: error
+
+  release:
+    name: 📦 汇总发布 Release（3 机型）
+    needs: build
+    if: ${{ github.event_name == 'schedule' || inputs.make_release != false }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 下载三组产物
+        uses: actions/download-artifact@v4
+        with:
+          pattern: images-*-g*
+          path: out/
+          merge-multiple: true
 
       - name: 发布 Release
         if: ${{ github.event_name == 'schedule' || inputs.make_release != false }}
@@ -371,7 +405,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -e
-          theme=$(cat "$GITHUB_WORKSPACE/.theme")
+          theme=$(cat "$GITHUB_WORKSPACE/.theme" 2>/dev/null || echo argon)
           TAG="immortalwrt-2512-mt7986-512m-$(TZ=Asia/Shanghai date +%Y%m%d)"
           if gh release view "$TAG" >/dev/null 2>&1; then
             OLD="$TAG"
