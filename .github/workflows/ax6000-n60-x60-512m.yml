@@ -231,10 +231,17 @@ jobs:
             grep -qE "^CONFIG_PACKAGE_${p}=y$" .config || { echo "::error::${p} 未生效"; exit 1; }
           done
           n=$(grep -cE '^CONFIG_PACKAGE_luci-i18n-.+-zh-cn=y$' .config || true)
-          # 不写死 5：iStore 没有独立中文包时会少一个，只要基础中文包还在就算通过
-          [ "$n" -ge 3 ] || { echo "::error::简体中文语言包数量异常：$n"; exit 1; }
-          grep -q '^CONFIG_PACKAGE_luci-i18n-base-zh-cn=y$' .config \
-            || { echo "::error::luci-i18n-base-zh-cn 未生效（界面不会是中文）"; exit 1; }
+          # 中文判定兼容两条路径：
+          #   1) 主线/ImmortalWrt：luci-i18n-base-zh-cn 等独立语言包
+          #   2) iStoreOS 等走 vendor.sh 的 zzz-zh-cn 强制中文（luci.main.lang='zh-cn'），
+          #      此时独立语言包被故意禁用，不能硬校验包数量
+          zh_ok=0
+          [ "$n" -ge 1 ] && zh_ok=1
+          if [ -f files/etc/uci-defaults/zzz-zh-cn ] \
+             && grep -q "luci.main.lang='zh-cn'" files/etc/uci-defaults/zzz-zh-cn; then
+            zh_ok=1
+          fi
+          [ "$zh_ok" -eq 1 ] || { echo "::error::未找到任何中文方案（语言包 $n 个，zzz-zh-cn 缺失）"; exit 1; }
           echo "✔ 中文语言包 $n 个；主题 $theme；iStore 已选入"
           grep -E "CONFIG_PACKAGE_(kmod-mt7915e|kmod-mt7986-firmware|mt7986-wo-firmware|wpad-openssl)=" .config
           grep -q "CONFIG_SIGNED_PACKAGES is not set" .config \
