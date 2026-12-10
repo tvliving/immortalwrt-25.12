@@ -52,7 +52,7 @@ env:
   BASE_COMMIT: 0be8d7699aac404fc540e854723cc686eae20673
   CONFIG_FILE: .github/fur602/honor_fur-602.config
   TAG_PREFIX: immortalwrt25.12-fur602
-  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_DIR: ${{ github.workspace }}/src/.ccache
   CCACHE_MAXSIZE: 9G
   CCACHE_COMPRESS: 'true'
   CCACHE_NOHASHDIR: 'true'
@@ -124,7 +124,7 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
             build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
             gettext git libncurses-dev libssl-dev python3-setuptools rsync \
-            swig unzip zlib1g-dev device-tree-compiler
+            swig unzip zlib1g-dev device-tree-compiler ccache
 
       - name: 恢复 ccache
         uses: actions/cache@v4
@@ -160,6 +160,7 @@ jobs:
           cd src
           cp "$GITHUB_WORKSPACE/$CONFIG_FILE" .config
           bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" config .config
+          echo "CONFIG_CCACHE=y" >> .config  # 启用 ccache 加速
           make defconfig > /dev/null
 
           # defconfig 可能把 choice/依赖压回默认值，以下关键项显式回填。
