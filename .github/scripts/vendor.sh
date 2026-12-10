@@ -14,8 +14,6 @@
 # 无线：uci-defaults 99-wifi-boost 统一做「国码 CN + 5G 开 160MHz + 802.11k/v/r +
 #   HE beamforming」，2.4G 只到 HE40（radio 按 band 自动判断，不会给 2.4G 强塞 HE160）。
 #
-# 后台默认地址：LAN 统一为 192.168.8.1/24（config_generate 源码替换 + uci-defaults 首启兜底）。
-#
 # 用法（在 feed / 配置生成的不同阶段分别调用）：
 #   vendor.sh feed              # 在 feeds.conf.default 里追加 istore 源（feeds update 之前）
 #   vendor.sh store             # feeds update 之后：安装 iStore 市场与中文语言包
@@ -23,8 +21,7 @@
 #   vendor.sh collections       # 把 feeds/luci 集合对 bootstrap 的依赖改成本次主题
 #   vendor.sh config <file>     # 在生成的 .config 里切换主题 + 中文 + iStore
 #   vendor.sh wifi              # 写 files/etc/uci-defaults/99-wifi-boost（无线增强）
-#   vendor.sh lan-ip            # 只修正 config_generate 的 LAN 默认地址
-#   vendor.sh uci-defaults      # 写默认主题 / 中文 / LAN IP / 无线 uci-defaults 脚本
+#   vendor.sh uci-defaults      # 写默认主题 / 中文 / 无线三个 uci-defaults 脚本
 #
 set -uo pipefail
 
@@ -69,32 +66,6 @@ cmd_store() {
   else
     # 不在这里硬失败：配置阶段会校验 CONFIG_PACKAGE_luci-app-store=y
     warn "没找到 luci-app-store 包目录（istore 源可能没拉到），配置阶段会再校验"
-  fi
-
-  # iStore 首页（Kwrt 同款 quickstart）：25.12 官方 feeds 不含该包，
-  # 需要从 kiddin9/op-packages vendor 到树内 package/。缺依赖时 kconfig 会
-  # 静默丢弃 luci-app-quickstart，因此连同 taskd/quickstart 依赖一起 vendor。
-  local qsrc='https://github.com/kiddin9/op-packages.git'
-  local qpkgs='luci-app-quickstart quickstart taskd luci-lib-taskd luci-lib-xterm'
-  if [ -f package/luci-app-quickstart/Makefile ]; then
-    log "luci-app-quickstart 已存在，跳过 vendor"
-  else
-    local tmp; tmp="$(mktemp -d)"
-    if git clone -q --depth 1 --filter=blob:none --sparse "$qsrc" "$tmp/repo" 2>/dev/null \
-       && ( cd "$tmp/repo" && git sparse-checkout set $qpkgs >/dev/null 2>&1 ); then
-      mkdir -p package
-      local p
-      for p in $qpkgs; do
-        [ -f "$tmp/repo/$p/Makefile" ] || continue
-        # 先删 feed 里的同名包，确保 kconfig 用树内这份（避免 feed 约束导致静默丢弃）
-        rm -rf "package/feeds/kiddin9/$p" "package/feeds/luci/$p" "package/$p"
-        cp -a "$tmp/repo/$p" "package/$p"
-      done
-      log "已 vendor iStore 首页与依赖: $qpkgs"
-    else
-      warn "克隆 $qsrc 失败，跳过 iStore 首页 vendor（iStore 市场仍可用）"
-    fi
-    rm -rf "$tmp"
   fi
 }
 
@@ -234,30 +205,15 @@ cmd_config() {
       warn "元数据里没有 LUCI_LANG_zh_Hans 符号，跳过语言开关"
     fi
     # iStore 市场 + 它的中文语言包（后者多数版本没有，存在才写，避免污染 kconfig）
-    if [ "${ISTORE_PER_DEVICE_ONLY:-0}" = "1" ]; then
-      log "ISTORE_PER_DEVICE_ONLY=1：跳过全局 iStore，交由 inject-istore.py 按 128M 白名单机型注入"
-    else
-      for p in luci-app-store luci-i18n-store-zh-cn; do
-        if grep -qE "^[[:space:]]*config PACKAGE_${p}\$" tmp/.config-package.in; then
-          grep -qxF "CONFIG_PACKAGE_${p}=y" "$f" || echo "CONFIG_PACKAGE_${p}=y" >> "$f"
-        elif [ "$p" = "luci-i18n-store-zh-cn" ]; then
-          log "元数据里没有 PACKAGE_${p}（iStore 中文内置），跳过"
-        else
-          warn "元数据里没有 PACKAGE_${p}（istore feed 可能没拉到）"
-        fi
-      done
-      # luci-app-store 的 Kconfig 依赖 `!(PACKAGE_TAR_XZ) || PACKAGE_xz-utils`；
-      # tar 侧 TAR_XZ 默认 y，若不同时打开 xz-utils，后续 make defconfig 会把
-      # store 静默压成 n，导致镜像 manifest 缺 luci-app-store（收集产物阶段报错）。
-      # 两条依赖分支都写：关掉 TAR_XZ 变体（!(PACKAGE_TAR_XZ) 即为真），并尝试
-      # 打开 xz-utils（即便该符号不在本次 kconfig 里，defconfig 也会忽略，无副作用）。
-      grep -qxF '# CONFIG_PACKAGE_TAR_XZ is not set' "$f" || echo '# CONFIG_PACKAGE_TAR_XZ is not set' >> "$f"
-      if grep -qE '^[[:space:]]*config PACKAGE_xz-utils$' tmp/.config-package.in; then
-        grep -qxF 'CONFIG_PACKAGE_xz-utils=y' "$f" || echo 'CONFIG_PACKAGE_xz-utils=y' >> "$f"
-        log "已打开 CONFIG_PACKAGE_xz-utils（满足 luci-app-store 依赖）"
+    for p in luci-app-store luci-i18n-store-zh-cn; do
+      if grep -qE "^[[:space:]]*config PACKAGE_${p}\$" tmp/.config-package.in; then
+        grep -qxF "CONFIG_PACKAGE_${p}=y" "$f" || echo "CONFIG_PACKAGE_${p}=y" >> "$f"
+      elif [ "$p" = "luci-i18n-store-zh-cn" ]; then
+        log "元数据里没有 PACKAGE_${p}（iStore 中文内置），跳过"
+      else
+        warn "元数据里没有 PACKAGE_${p}（istore feed 可能没拉到）"
       fi
-      log "已关闭 PACKAGE_TAR_XZ 变体（满足 luci-app-store 依赖）"
-    fi
+    done
     awk '/^[[:space:]]*config PACKAGE_luci-i18n-.+-zh-cn$/{print "CONFIG_"$2"=y"}' tmp/.config-package.in > /tmp/zh-i18n.txt || true
     while IFS= read -r line; do
       [ -n "$line" ] || continue
@@ -268,22 +224,6 @@ cmd_config() {
   log "已按主题 $theme 处理 $f"
 }
 
-cmd_lan_ip() {
-  local f=package/base-files/files/bin/config_generate
-  if [ ! -f "$f" ]; then
-    warn "找不到 $f，仅靠 uci-defaults 设置默认 LAN IP"
-    return 0
-  fi
-  if grep -q 'lan) ipad=${ipaddr:-"192\.168\.1\.1"} ;;' "$f"; then
-    sed -i 's|lan) ipad=${ipaddr:-"192\.168\.1\.1"} ;;|lan) ipad=${ipaddr:-"192.168.8.1"} ;;|' "$f"
-    log "已把 config_generate 默认 LAN IP 改为 192.168.8.1"
-  elif grep -q 'lan) ipad=${ipaddr:-"192\.168\.8\.1"} ;;' "$f"; then
-    log "config_generate 默认 LAN IP 已是 192.168.8.1"
-  else
-    warn "未识别 config_generate 默认 IP 写法，跳过源码替换（uci-defaults 仍会强制 192.168.8.1）"
-  fi
-}
-
 cmd_wifi() {
   mkdir -p files/etc/uci-defaults
   cat > files/etc/uci-defaults/99-wifi-boost <<'SH'
@@ -292,7 +232,7 @@ cmd_wifi() {
 #   - 国码 CN + 802.11d 国码广播（部分驱动据此放开功率上限）
 #   - 5G/6G 开 160MHz（HE160）；2.4G 最高 HE40 —— 给 2.4G 强塞 HE160 会让 radio 起不来
 #   - 802.11k/v/r 快速漫游、HE SU beamformee、关掉 disassoc_low_ack 的伪断连
-[ -f /etc/config/wireless ] || exit 0
+[ -f /etc/config/wireless ] || { echo "wifi-boost: 警告 - /etc/config/wireless 不存在（缺 wifi-scripts？无线不会显示）"; exit 0; }
 
 for r in $(uci -q show wireless | sed -n 's/^wireless\.\(radio[0-9]\+\)=.*/\1/p'); do
   band=$(uci -q get wireless.$r.band)
@@ -334,21 +274,7 @@ SH
 
 cmd_uci_defaults() {
   local theme; theme=$(current_theme)
-  cmd_lan_ip
   mkdir -p files/etc/uci-defaults
-  cat > files/etc/uci-defaults/99-network-lan-ipaddr <<'SH'
-#!/bin/sh
-# 默认后台管理地址统一为 192.168.8.1/24（首启 / 恢复出厂时生效）
-uci -q get network.lan >/dev/null 2>&1 || exit 0
-uci -q delete network.lan.ipaddr
-uci -q delete network.lan.netmask
-uci -q add_list network.lan.ipaddr='192.168.8.1/24'
-uci -q commit network
-exit 0
-SH
-  chmod +x files/etc/uci-defaults/99-network-lan-ipaddr
-  log "已写入 99-network-lan-ipaddr（network.lan.ipaddr=192.168.8.1/24）"
-
   if [ "$theme" = "vantage" ]; then
     cat > files/etc/uci-defaults/99-luci-theme-vantage <<'SH'
 #!/bin/sh
@@ -391,7 +317,6 @@ case "${1:-}" in
   collections)  cmd_collections ;;
   config)       shift; cmd_config "${1:-.config}" ;;
   wifi)         cmd_wifi ;;
-  lan-ip)       cmd_lan_ip ;;
   uci-defaults) cmd_uci_defaults ;;
-  *) echo "用法: $0 {feed|store|theme|collections|config <file>|wifi|lan-ip|uci-defaults}"; exit 2 ;;
+  *) echo "用法: $0 {feed|store|theme|collections|config <file>|wifi|uci-defaults}"; exit 2 ;;
 esac
