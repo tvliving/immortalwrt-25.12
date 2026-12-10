@@ -208,6 +208,28 @@ jobs:
             exit 1
           fi
 
+      - name: 验证 798x 无线固件进镜像（WiFi 100% 保险，warning 级）
+        if: success()
+        run: |
+          set +e
+          echo "===== 798x WiFi 固件落盘校验 ====="
+          # find 自适应源码目录（. / openwrt / src / zerowrt / .owrt-src），
+          # 从整个工作区找 filogic manifest。本仓库 WiFi 由 profile 的
+          # DEVICE_PACKAGES + CONFIG_TARGET_PER_DEVICE_ROOTFS 保证，这里只做二次确认。
+          mans=$(find "$GITHUB_WORKSPACE" -type f -path '*/bin/targets/mediatek/filogic/*.manifest' 2>/dev/null | head -10)
+          if [ -z "$mans" ]; then
+            echo "::warning::未找到 filogic manifest，跳过落盘校验（WiFi 由 per-device rootfs + profile 保证）"
+            exit 0
+          fi
+          for p in kmod-mt7915e kmod-mt7981-firmware mt7981-wo-firmware kmod-mt7986-firmware mt7986-wo-firmware; do
+            if grep -qs "$p" $mans; then echo "  [ok] $p"; fi
+          done
+          if grep -qsE 'kmod-mt7981-firmware|kmod-mt7986-firmware' $mans; then
+            echo "✔ 798x 无线固件已进镜像"
+          else
+            echo "::warning::manifest 里未见 7981/7986 firmware 包，请人工核对（可能为不含该芯片的分组）"
+          fi
+
       - name: 上传编译日志（失败时）
         if: failure()
         uses: actions/upload-artifact@v4
