@@ -240,6 +240,20 @@ jobs:
           CONFIG_PACKAGE_libustream-mbedtls=y
           # CONFIG_SIGNED_PACKAGES is not set
           # CONFIG_SIGNATURE_CHECK is not set
+          # iStore 直接依赖必须在 defconfig 之前写入，让 Kconfig 自动解析
+          # 传递依赖（liblua / taskd / bzip2 / librt 等）。此前在最后一次
+          # defconfig 之后强开 =y，软件源里没有这些传递依赖，opkg 在
+          # package/install 阶段报 pkg_hash_check_unresolved / Error 255。
+          CONFIG_PACKAGE_curl=y
+          CONFIG_PACKAGE_tar=y
+          CONFIG_PACKAGE_libuci-lua=y
+          CONFIG_PACKAGE_mount-utils=y
+          CONFIG_PACKAGE_luci-lib-taskd=y
+          CONFIG_PACKAGE_xz-utils=y
+          # CONFIG_PACKAGE_TAR_POSIX_ACL is not set
+          # CONFIG_PACKAGE_TAR_XATTR is not set
+          # CONFIG_PACKAGE_TAR_ZSTD is not set
+          # CONFIG_PACKAGE_TAR_XZ is not set
           CONFIG_PACKAGE_luci-app-store=y
           CONFIG_PACKAGE_luci-i18n-store-zh-cn=y
           CONFIG_PACKAGE_luci-theme-argon=y
@@ -277,39 +291,18 @@ jobs:
           echo "CONFIG_PACKAGE_luci-i18n-base-zh-cn=y" >> .config
           make defconfig
 
-          # luci-app-store 因 `!(PACKAGE_TAR_XZ) || PACKAGE_xz-utils` 依赖在
-          # defconfig 时会被静默压成 n（vendor.sh 已关 TAR_XZ 变体并补 xz-utils）。
-          # 这里在最后一次 defconfig 之后兜底写回 =y，且**不再 make defconfig**
-          # （否则依赖会再次把它压成 n），确保最终 rootfs/manifest 含 iStore 市场。
-          if ! grep -q '^CONFIG_PACKAGE_luci-app-store=y$' .config; then
-            sed -i 's/^# CONFIG_PACKAGE_luci-app-store is not set$/CONFIG_PACKAGE_luci-app-store=y/' .config
-            grep -q '^CONFIG_PACKAGE_luci-app-store=y$' .config || echo 'CONFIG_PACKAGE_luci-app-store=y' >> .config
-          fi
-          grep -q '^CONFIG_PACKAGE_luci-app-store=y$' .config \
-            || { echo "::error::luci-app-store 最终仍未选中"; exit 1; }
-          echo "✔ .config 中 luci-app-store=y 已确认"
-
-          # 只强开 store、依赖仍是 n/m 时，编译能过但 opkg 在 package/install
-          # 阶段报 "cannot find dependency ... for luci-app-store" / Error 255。
-          # 把全部运行时依赖一并写回 =y（同样不再 defconfig）。
-          #
-          # 打包期 "Package X is missing dependencies ... lib*.so" 的连锁坑：
-          # - mount-utils 需 libblkid/libmount/libsmartcols(+libuuid)
-          # - curl(=+libcurl) 需 libcurl（libopenssl/zlib defconfig 已 =y）
-          # - tar 的 POSIX_ACL/XATTR/ZSTD/XZ 变体需 libacl/libattr/libzstd/liblzma
-          # 逐个补库会没完没了。治本：关掉 tar 这些变体（xz 解压交给独立
-          # xz-utils，这也是 vendor.sh 的原意），并把相关 .so 提供方一并强开兜底。
+          # 依赖已在 defconfig 之前就位，这里只校验，绝不改 .config ——
+          # defconfig 之后再强开 =y 会让传递依赖缺失，触发 opkg Error 255。
+          for k in luci-app-store curl tar libuci-lua mount-utils luci-lib-taskd xz-utils; do
+            grep -q "^CONFIG_PACKAGE_${k}=y$" .config \
+              || { echo "::error::defconfig 后 ${k} 不是 =y，依赖解析失败"; exit 1; }
+            echo "  ✔ $k = y"
+          done
           for k in TAR_POSIX_ACL TAR_XATTR TAR_ZSTD TAR_XZ; do
-            sed -i -E "s/^CONFIG_PACKAGE_${k}=y$/# CONFIG_PACKAGE_${k} is not set/" .config
+            grep -q "^CONFIG_PACKAGE_${k}=y$" .config \
+              && { echo "::error::$k 仍被选中，会引入额外 .so 依赖"; exit 1; }
           done
-          for k in luci-lib-taskd curl tar libuci-lua mount-utils luci-lua-runtime \
-                   libblkid libmount libsmartcols libuuid libcurl xz-utils \
-                   libacl libattr liblzma libzstd; do
-            sed -i -E "s/^# CONFIG_PACKAGE_${k} is not set$/CONFIG_PACKAGE_${k}=y/; s/^CONFIG_PACKAGE_${k}=m$/CONFIG_PACKAGE_${k}=y/" .config
-            grep -qE "^CONFIG_PACKAGE_${k}=y$" .config || echo "CONFIG_PACKAGE_${k}=y" >> .config
-            echo "  ✔ store 依赖 $k = y"
-          done
-          echo "  ✔ 已关闭 tar 的 POSIX_ACL/XATTR/ZSTD/XZ 变体（消除 libacl/libattr/liblzma/libzstd 依赖）"
+          echo "✔ store 依赖链在 defconfig 后已全部确认"
 
           # WiFi 固件包（kmod-mt798X-firmware / mt798X-wo-firmware）在 per-device
           # rootfs 下被 defconfig 标成 =m，=m 的包不会进 rootfs/manifest，导致
