@@ -46,9 +46,14 @@ env:
   EXPECTED_N: "1"
   TAG_PREFIX: immortalwrt-25.12-sl3000-emmc
   CCACHE_DIR: ${{ github.workspace }}/.ccache
-  CCACHE_MAXSIZE: 1500M
+  # CI 中 toolchain 每次重新编译，默认 mtime 校验会 100% miss。
+  # content 校验 + BASEDIR 归一化路径，才能跨 run 命中缓存真正提速。
+  CCACHE_COMPILERCHECK: content
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_MAXSIZE: 3G
   CCACHE_COMPRESS: 'true'
   CCACHE_NOHASHDIR: 'true'
+  CCACHE_SLOPPINESS: 'time_macros,include_file_mtime,include_file_ctime'
 
 jobs:
   build:
@@ -337,7 +342,7 @@ jobs:
 
       - name: 编译固件
         run: |
-          export CCACHE_DIR CCACHE_MAXSIZE CCACHE_COMPRESS CCACHE_NOHASHDIR
+          export CCACHE_DIR CCACHE_MAXSIZE CCACHE_COMPRESS CCACHE_NOHASHDIR CCACHE_COMPILERCHECK CCACHE_BASEDIR CCACHE_SLOPPINESS
           mkdir -p "$CCACHE_DIR"
           ccache -s 2>/dev/null || true
           set -o pipefail
