@@ -292,17 +292,24 @@ jobs:
           # 只强开 store、依赖仍是 n/m 时，编译能过但 opkg 在 package/install
           # 阶段报 "cannot find dependency ... for luci-app-store" / Error 255。
           # 把全部运行时依赖一并写回 =y（同样不再 defconfig）。
-          # mount-utils(=libmount+libsmartcols) 还需其 .so 提供方 libblkid/libmount/
-          # libsmartcols(+libuuid)，否则 ipkg 封装报 "mount-utils is missing
-          # dependencies ... libblkid.so.1/libmount.so.1/libsmartcols.so.1" Error 1。
-          # curl(=+libcurl) 需 .so 提供方 libcurl，否则报 "curl is missing
-          # dependencies ... libcurl.so.4" Error 1（libopenssl/zlib defconfig 已 =y）。
+          #
+          # 打包期 "Package X is missing dependencies ... lib*.so" 的连锁坑：
+          # - mount-utils 需 libblkid/libmount/libsmartcols(+libuuid)
+          # - curl(=+libcurl) 需 libcurl（libopenssl/zlib defconfig 已 =y）
+          # - tar 的 POSIX_ACL/XATTR/ZSTD/XZ 变体需 libacl/libattr/libzstd/liblzma
+          # 逐个补库会没完没了。治本：关掉 tar 这些变体（xz 解压交给独立
+          # xz-utils，这也是 vendor.sh 的原意），并把相关 .so 提供方一并强开兜底。
+          for k in TAR_POSIX_ACL TAR_XATTR TAR_ZSTD TAR_XZ; do
+            sed -i -E "s/^CONFIG_PACKAGE_${k}=y$/# CONFIG_PACKAGE_${k} is not set/" .config
+          done
           for k in luci-lib-taskd curl tar libuci-lua mount-utils luci-lua-runtime \
-                   libblkid libmount libsmartcols libuuid libcurl; do
+                   libblkid libmount libsmartcols libuuid libcurl xz-utils \
+                   libacl libattr liblzma libzstd; do
             sed -i -E "s/^# CONFIG_PACKAGE_${k} is not set$/CONFIG_PACKAGE_${k}=y/; s/^CONFIG_PACKAGE_${k}=m$/CONFIG_PACKAGE_${k}=y/" .config
             grep -qE "^CONFIG_PACKAGE_${k}=y$" .config || echo "CONFIG_PACKAGE_${k}=y" >> .config
             echo "  ✔ store 依赖 $k = y"
           done
+          echo "  ✔ 已关闭 tar 的 POSIX_ACL/XATTR/ZSTD/XZ 变体（消除 libacl/libattr/liblzma/libzstd 依赖）"
 
           # WiFi 固件包（kmod-mt798X-firmware / mt798X-wo-firmware）在 per-device
           # rootfs 下被 defconfig 标成 =m，=m 的包不会进 rootfs/manifest，导致
