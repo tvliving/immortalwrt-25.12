@@ -248,8 +248,10 @@ jobs:
           # mount-utils(=libmount+libsmartcols) 还需其 .so 提供方 libblkid/libmount/
           # libsmartcols(+libuuid)，否则 ipkg 封装报 "mount-utils is missing
           # dependencies ... libblkid.so.1/libmount.so.1/libsmartcols.so.1" Error 1。
+          # curl(=+libcurl) 同样需 .so 提供方 libcurl，否则报 "curl is missing
+          # dependencies ... libcurl.so.4" Error 1（libopenssl/zlib defconfig 已 =y）。
           for k in luci-lib-taskd curl tar libuci-lua mount-utils luci-lua-runtime \
-                   libblkid libmount libsmartcols libuuid; do
+                   libblkid libmount libsmartcols libuuid libcurl; do
             sed -i -E "s/^# CONFIG_PACKAGE_${k} is not set$/CONFIG_PACKAGE_${k}=y/; s/^CONFIG_PACKAGE_${k}=m$/CONFIG_PACKAGE_${k}=y/" .config
             grep -qE "^CONFIG_PACKAGE_${k}=y$" .config || echo "CONFIG_PACKAGE_${k}=y" >> .config
             echo "  ✔ store 依赖 $k = y"
