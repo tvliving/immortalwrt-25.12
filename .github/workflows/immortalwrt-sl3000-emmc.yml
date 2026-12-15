@@ -240,7 +240,11 @@ jobs:
           # 只强开 store、依赖仍是 n/m 时，编译能过但 opkg 在 package/install
           # 阶段报 "cannot find dependency ... for luci-app-store" / Error 255。
           # 把全部运行时依赖一并写回 =y（同样不再 defconfig）。
-          for k in luci-lib-taskd curl tar libuci-lua mount-utils luci-lua-runtime; do
+          # mount-utils(=libmount+libsmartcols) 还需其 .so 提供方 libblkid/libmount/
+          # libsmartcols(+libuuid)，否则 ipkg 封装报 "mount-utils is missing
+          # dependencies ... libblkid.so.1/libmount.so.1/libsmartcols.so.1" Error 1。
+          for k in luci-lib-taskd curl tar libuci-lua mount-utils luci-lua-runtime \
+                   libblkid libmount libsmartcols libuuid; do
             sed -i -E "s/^# CONFIG_PACKAGE_${k} is not set$/CONFIG_PACKAGE_${k}=y/; s/^CONFIG_PACKAGE_${k}=m$/CONFIG_PACKAGE_${k}=y/" .config
             grep -qE "^CONFIG_PACKAGE_${k}=y$" .config || echo "CONFIG_PACKAGE_${k}=y" >> .config
             echo "  ✔ store 依赖 $k = y"
