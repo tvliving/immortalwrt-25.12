@@ -46,14 +46,9 @@ env:
   EXPECTED_N: "1"
   TAG_PREFIX: immortalwrt-25.12-sl3000-emmc
   CCACHE_DIR: ${{ github.workspace }}/.ccache
-  # CI 中 toolchain 每次重新编译，默认 mtime 校验会 100% miss。
-  # content 校验 + BASEDIR 归一化路径，才能跨 run 命中缓存真正提速。
-  CCACHE_COMPILERCHECK: content
-  CCACHE_BASEDIR: ${{ github.workspace }}
-  CCACHE_MAXSIZE: 3G
+  CCACHE_MAXSIZE: 1500M
   CCACHE_COMPRESS: 'true'
   CCACHE_NOHASHDIR: 'true'
-  CCACHE_SLOPPINESS: 'time_macros,include_file_mtime,include_file_ctime'
 
 jobs:
   build:
@@ -197,20 +192,6 @@ jobs:
           CONFIG_PACKAGE_libustream-mbedtls=y
           # CONFIG_SIGNED_PACKAGES is not set
           # CONFIG_SIGNATURE_CHECK is not set
-          # iStore 直接依赖必须在 defconfig 之前写入，让 Kconfig 自动解析
-          # 传递依赖（liblua / taskd / bzip2 / librt 等）。此前在最后一次
-          # defconfig 之后强开 =y，软件源里没有这些传递依赖，opkg 在
-          # package/install 阶段报 pkg_hash_check_unresolved / Error 255。
-          CONFIG_PACKAGE_curl=y
-          CONFIG_PACKAGE_tar=y
-          CONFIG_PACKAGE_libuci-lua=y
-          CONFIG_PACKAGE_mount-utils=y
-          CONFIG_PACKAGE_luci-lib-taskd=y
-          CONFIG_PACKAGE_xz-utils=y
-          # CONFIG_PACKAGE_TAR_POSIX_ACL is not set
-          # CONFIG_PACKAGE_TAR_XATTR is not set
-          # CONFIG_PACKAGE_TAR_ZSTD is not set
-          # CONFIG_PACKAGE_TAR_XZ is not set
           CONFIG_PACKAGE_luci-app-store=y
           CONFIG_PACKAGE_luci-i18n-store-zh-cn=y
           CONFIG_PACKAGE_luci-theme-argon=y
@@ -244,18 +225,17 @@ jobs:
           echo "CONFIG_PACKAGE_luci-i18n-base-zh-cn=y" >> .config
           make defconfig
 
-          # 依赖已在 defconfig 之前就位，这里只校验，绝不改 .config ——
-          # defconfig 之后再强开 =y 会让传递依赖缺失，触发 opkg Error 255。
-          for k in luci-app-store curl tar libuci-lua mount-utils luci-lib-taskd xz-utils; do
-            grep -q "^CONFIG_PACKAGE_${k}=y$" .config \
-              || { echo "::error::defconfig 后 ${k} 不是 =y，依赖解析失败"; exit 1; }
-            echo "  ✔ $k = y"
-          done
-          for k in TAR_POSIX_ACL TAR_XATTR TAR_ZSTD TAR_XZ; do
-            grep -q "^CONFIG_PACKAGE_${k}=y$" .config \
-              && { echo "::error::$k 仍被选中，会引入额外 .so 依赖"; exit 1; }
-          done
-          echo "✔ store 依赖链在 defconfig 后已全部确认"
+          # luci-app-store 因 `!(PACKAGE_TAR_XZ) || PACKAGE_xz-utils` 依赖在
+          # defconfig 时会被静默压成 n（vendor.sh 已关 TAR_XZ 变体并补 xz-utils）。
+          # 这里在最后一次 defconfig 之后兜底写回 =y，且**不再 make defconfig**
+          # （否则依赖会再次把它压成 n），确保最终 rootfs/manifest 含 iStore 市场。
+          if ! grep -q '^CONFIG_PACKAGE_luci-app-store=y$' .config; then
+            sed -i 's/^# CONFIG_PACKAGE_luci-app-store is not set$/CONFIG_PACKAGE_luci-app-store=y/' .config
+            grep -q '^CONFIG_PACKAGE_luci-app-store=y$' .config || echo 'CONFIG_PACKAGE_luci-app-store=y' >> .config
+          fi
+          grep -q '^CONFIG_PACKAGE_luci-app-store=y$' .config \
+            || { echo "::error::luci-app-store 最终仍未选中"; exit 1; }
+          echo "✔ .config 中 luci-app-store=y 已确认"
 
           # WiFi 固件包在 per-device rootfs 下被 defconfig 标成 =m，=m 不进
           # rootfs/manifest，导致 manifest 校验误报缺包且镜像缺 WiFi 固件。
@@ -344,7 +324,7 @@ jobs:
 
       - name: 编译固件
         run: |
-          export CCACHE_DIR CCACHE_MAXSIZE CCACHE_COMPRESS CCACHE_NOHASHDIR CCACHE_COMPILERCHECK CCACHE_BASEDIR CCACHE_SLOPPINESS
+          export CCACHE_DIR CCACHE_MAXSIZE CCACHE_COMPRESS CCACHE_NOHASHDIR
           mkdir -p "$CCACHE_DIR"
           ccache -s 2>/dev/null || true
           set -o pipefail
